@@ -22,10 +22,22 @@ from novel_translator.application.review import (
 from novel_translator.cli.app import app
 from novel_translator.domain.errors import ApprovalRequired, IntegrityError
 from novel_translator.domain.models import ApprovalEvent, ArtifactKind
+from novel_translator.domain.translation import (
+    BibleCharacter,
+    TranslationBible,
+)
 from novel_translator.infrastructure.workspace import Workspace
+from novel_translator.shared.utils import sha256_text
 
 RUN_ID = "2" * 32
 DRAFT = "Episode 1: Test\n\nHaruto-san looked at the sky.\nIt was blue."
+SOURCE = "第1話\n\n春人さんは空を見た。"
+BIBLE = TranslationBible(
+    title="Novel",
+    characters=[BibleCharacter(name="Haruto", aliases=["Haruto-san"])],
+    terminology={"空": "sky", "海": "sea"},
+    version="1.0",
+)
 
 
 def make_run(tmp_path: Path, run_id: str = RUN_ID) -> Workspace:
@@ -40,10 +52,15 @@ def make_run(tmp_path: Path, run_id: str = RUN_ID) -> Workspace:
         "model": "model-a",
         "prompt_version": "v2",
         "bible_version": "1.0",
-        "bible_hash": "b" * 64,
+        "bible_hash": sha256_text(BIBLE.model_dump_json()),
+        "source_hash": sha256_text(SOURCE),
         "timestamp": "2026-12-01T10:00:00+00:00",
     }
     (run_dir / "run.json").write_text(json.dumps(metadata), encoding="utf-8")
+    (run_dir / "source.txt").write_text(SOURCE, encoding="utf-8")
+    (run_dir / "bible.json").write_text(
+        BIBLE.model_dump_json(indent=2), encoding="utf-8"
+    )
     workspace.runs.save_draft(run_id, DRAFT)
     return workspace
 
@@ -186,7 +203,7 @@ def test_cli_metrics_chapter_text_and_json(tmp_path: Path) -> None:
     assert payload["counts"]["words_changed"] == 1
     assert payload["counts"]["edit_rate"] == pytest.approx(1 / 11)
     assert payload["approved_kind"] == "revision"
-    assert payload["metrics_version"] == 1
+    assert payload["metrics_version"] == 2
 
 
 def test_cli_metrics_without_approval_fails_cleanly(tmp_path: Path) -> None:
@@ -214,3 +231,62 @@ def test_legacy_v1_draft_approval_is_supported(tmp_path: Path) -> None:
 
     assert result.approved_kind is ArtifactKind.GENERATED_DRAFT
     assert result.seconds_to_approval == 86400.0
+
+
+def test_bible_signals_are_part_of_metrics(tmp_path: Path) -> None:
+    """Signals use the run's bible snapshot and source."""
+    workspace = make_run(tmp_path)
+    approve(
+        workspace, revise(workspace, DRAFT.replace("Haruto-san", "Haruto"))
+    )
+
+    signals = measure(workspace).signals
+
+    assert [(t.source_term, t.in_draft) for t in signals.terms] == [
+        ("空", True)
+    ]
+    assert [(n.form, n.draft, n.approved) for n in signals.names] == [
+        ("Haruto", 0, 1),
+        ("Haruto-san", 1, 0),
+    ]
+    assert [(s.draft, s.approved) for s in signals.substitutions] == [
+        ("Haruto-san", "Haruto")
+    ]
+
+
+@pytest.mark.parametrize("name", ["bible.json", "source.txt"])
+def test_tampered_bible_or_source_is_an_integrity_error(
+    tmp_path: Path, name: str
+) -> None:
+    """Bible snapshot and source bytes are verified before measuring."""
+    workspace = make_run(tmp_path)
+    approve(workspace)
+    path = tmp_path / "runs" / RUN_ID / name
+    if name == "bible.json":
+        tampered = BIBLE.model_copy(update={"title": "Other"})
+        path.write_text(tampered.model_dump_json(), encoding="utf-8")
+    else:
+        path.write_text("改ざん", encoding="utf-8")
+
+    with pytest.raises(IntegrityError, match="integrity check failed"):
+        measure(workspace)
+
+
+def test_cli_renders_signal_changes(tmp_path: Path) -> None:
+    """The text output lists changed names and substitutions."""
+    workspace = make_run(tmp_path / "ws")
+    approve(
+        workspace, revise(workspace, DRAFT.replace("Haruto-san", "Haruto"))
+    )
+
+    result = CliRunner().invoke(
+        app,
+        ["metrics", "chapter", RUN_ID, "--workspace", str(tmp_path / "ws")],
+    )
+
+    assert "Terms in source: 1  draft adherent: 1  approved adherent: 1" in (
+        result.output
+    )
+    assert "  Haruto-san: 1 -> 0" in result.output
+    assert "  -san: 1 -> 0" in result.output
+    assert "  substitution: Haruto-san -> Haruto (x1)" in result.output

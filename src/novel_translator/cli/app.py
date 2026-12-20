@@ -13,6 +13,11 @@ from novel_translator.application.approve import (
     ArtifactApprovalInput,
     RevokeApproval,
 )
+from novel_translator.application.bible_candidates import (
+    DEFAULT_MIN_CHAPTERS,
+    BibleCandidatesInput,
+    ListBibleCandidates,
+)
 from novel_translator.application.bundles import (
     ExportRunBundle,
     ExportRunBundleInput,
@@ -63,6 +68,7 @@ from novel_translator.application.translate import (
     StartTranslation,
     StartTranslationInput,
 )
+from novel_translator.domain.bible_signals import BibleSignals
 from novel_translator.domain.errors import (
     NovelTranslatorError,
     ValidationError,
@@ -636,8 +642,36 @@ def _render_metrics(result: ChapterEditMetricsResult) -> str:
             f"({counts.edit_rate:.1%})",
             "Time to approval: "
             f"{_format_duration(result.seconds_to_approval)}",
+            *_render_signals(result.signals),
         ]
     )
+
+
+def _render_signals(signals: BibleSignals) -> list[str]:
+    """Render bible signals, listing only what changed."""
+    terms = signals.terms
+    lines = [
+        f"Terms in source: {len(terms)}  "
+        f"draft adherent: {sum(t.in_draft for t in terms)}  "
+        f"approved adherent: {sum(t.in_approved for t in terms)}"
+    ]
+    lines += [
+        f"  missed term: {t.source_term} -> {t.expected}"
+        f" (approved: {'yes' if t.in_approved else 'no'})"
+        for t in terms
+        if not t.in_draft
+    ]
+    changed = [
+        count
+        for count in (*signals.names, *signals.honorifics)
+        if count.draft != count.approved
+    ]
+    lines += [f"  {c.form}: {c.draft} -> {c.approved}" for c in changed]
+    lines += [
+        f"  substitution: {s.draft} -> {s.approved} (x{s.count})"
+        for s in signals.substitutions[:10]
+    ]
+    return lines
 
 
 @metrics_app.command("chapter")
@@ -666,6 +700,35 @@ def metrics_chapter_command(
         typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         typer.echo(_render_metrics(result))
+
+
+@metrics_app.command("candidates")
+def metrics_candidates_command(
+    novel: str = typer.Argument(...),
+    min_chapters: int = typer.Option(DEFAULT_MIN_CHAPTERS, min=1),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """List reviewer substitutions recurring across approved chapters."""
+    try:
+        result = ListBibleCandidates(Workspace(workspace)).execute(
+            BibleCandidatesInput(novel, min_chapters)
+        )
+    except NovelTranslatorError as error:
+        fail(error)
+    if json_output:
+        typer.echo(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+        return
+    typer.echo(f"Approved runs measured: {result.measured_runs}")
+    for candidate in result.candidates:
+        chapters = ", ".join(str(c) for c in candidate.chapters)
+        typer.echo(
+            f"{candidate.draft} -> {candidate.approved} (chapters {chapters})"
+        )
+    if not result.candidates:
+        typer.echo("No recurring substitutions.")
+    for issue in result.issues:
+        typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
 
 
 bundle_app = typer.Typer(no_args_is_help=True)

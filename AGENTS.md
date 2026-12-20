@@ -145,6 +145,15 @@ Python code **must** pass the quality gates listed in
 - In Python 3.14 `except A, B:` is PEP 758 tuple syntax (ruff-canonical),
   not a SyntaxError — but prefer explicit parentheses for readability.
 
+### Phase 7 — Editorial metrics
+
+- Metrics are derived projections: verify draft, approved artifact, source
+  and bible snapshot by hash, and never write to the workspace.
+- Word-level heuristics must tokenize words only: `\w` matches `_`, so
+  Markdown italics and glued punctuation become false substitutions.
+  Validate every text heuristic against the real local workspace, not only
+  synthetic fixtures.
+
 ## Self-learning
 
 - After each defect or review finding, extract the reusable invariant, add a

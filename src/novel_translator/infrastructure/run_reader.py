@@ -11,7 +11,10 @@ from novel_translator.domain.models import (
     RunEntryError,
     RunEntryIssue,
 )
-from novel_translator.domain.translation import extract_draft_title
+from novel_translator.domain.translation import (
+    TranslationBible,
+    extract_draft_title,
+)
 from novel_translator.infrastructure.filesystem import WorkspaceStorage
 
 
@@ -126,6 +129,19 @@ class RunReader:
             raise ValidationError("Run source was not found.") from error
         except (OSError, UnicodeError) as error:
             raise ValidationError("Run source could not be read.") from error
+
+    def bible(self, run_id: str) -> TranslationBible:
+        """Read and validate the bible snapshot recorded by a run."""
+        try:
+            serialized = self._storage.run_path(
+                run_id, "bible.json"
+            ).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            raise IntegrityError("Run bible is unavailable.") from error
+        try:
+            return TranslationBible.model_validate_json(serialized)
+        except ValueError as error:
+            raise IntegrityError("Run bible is invalid.") from error
 
     def inspect_run(
         self, run_id: str, include_draft: bool = False

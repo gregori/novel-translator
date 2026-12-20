@@ -45,6 +45,7 @@ class ChapterEditMetricsResult:
     prompt_version: str
     bible_version: str | None
     bible_hash: str
+    source_hash: str
     draft_hash: str
     approved_kind: ArtifactKind
     approved_id: str | None
@@ -181,6 +182,7 @@ def measure_approved(
         prompt_version=summary.prompt_version,
         bible_version=summary.bible_version,
         bible_hash=summary.bible_hash,
+        source_hash=summary.source_hash,
         draft_hash=draft.content_hash,
         approved_kind=approved.kind,
         approved_id=approved.artifact_id,

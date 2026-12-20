@@ -3,7 +3,7 @@
 import json
 from dataclasses import asdict
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 import typer
 from dotenv import load_dotenv
@@ -30,6 +30,10 @@ from novel_translator.application.catalog import (
     ListNovels,
     ResolveChapter,
     ResolveChapterInput,
+)
+from novel_translator.application.evaluation_dataset import (
+    EvaluationDatasetInput,
+    ExportEvaluationDataset,
 )
 from novel_translator.application.export import (
     ExportArtifact,
@@ -647,6 +651,13 @@ def _render_metrics(result: ChapterEditMetricsResult) -> str:
     )
 
 
+def _metrics_payload(result: ChapterEditMetricsResult) -> dict[str, Any]:
+    """Serialize metrics, including the derived edit rate."""
+    payload = asdict(result)
+    payload["counts"]["edit_rate"] = result.counts.edit_rate
+    return payload
+
+
 def _render_signals(signals: BibleSignals) -> list[str]:
     """Render bible signals, listing only what changed."""
     terms = signals.terms
@@ -695,9 +706,9 @@ def metrics_chapter_command(
     except NovelTranslatorError as error:
         fail(error)
     if json_output:
-        payload = asdict(result)
-        payload["counts"]["edit_rate"] = result.counts.edit_rate
-        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        typer.echo(
+            json.dumps(_metrics_payload(result), ensure_ascii=False, indent=2)
+        )
     else:
         typer.echo(_render_metrics(result))
 
@@ -727,6 +738,39 @@ def metrics_candidates_command(
         )
     if not result.candidates:
         typer.echo("No recurring substitutions.")
+    for issue in result.issues:
+        typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
+
+
+@metrics_app.command("export")
+def metrics_export_command(
+    novel: str = typer.Argument(...),
+    output: Path = typer.Option(..., dir_okay=False),
+    overwrite: bool = typer.Option(False),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+) -> None:
+    """Write one JSONL evaluation record per approved, measurable run."""
+    if output.exists() and not overwrite:
+        fail(ValidationError(f"{output} exists; pass --overwrite."))
+    try:
+        result = ExportEvaluationDataset(Workspace(workspace)).execute(
+            EvaluationDatasetInput(novel)
+        )
+    except NovelTranslatorError as error:
+        fail(error)
+    lines = [
+        json.dumps(
+            {**asdict(record), "metrics": _metrics_payload(record.metrics)},
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        for record in result.records
+    ]
+    partial = output.with_name(output.name + ".partial")
+    with partial.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.writelines(line + "\n" for line in lines)
+    partial.replace(output)
+    typer.echo(f"Records written: {len(lines)} -> {output}")
     for issue in result.issues:
         typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
 

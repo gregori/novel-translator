@@ -179,6 +179,13 @@ class NovelRegistry:
         novel = self.novel(novel_id)
         return frozenset((novel_id.strip(), *novel.run_aliases))
 
+    def novel_for_run(self, identity: str) -> str:
+        """Return the registered novel owning a run's recorded identity."""
+        for novel_id, config in self.config.novels.items():
+            if identity in (novel_id, *config.run_aliases):
+                return novel_id
+        raise ValidationError(f"No registered novel owns runs of {identity}.")
+
     def all_run_identities(self) -> frozenset[str]:
         """Return every identity any registered novel may claim."""
         identities: set[str] = set()

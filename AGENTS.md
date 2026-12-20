@@ -165,6 +165,15 @@ Python code **must** pass the quality gates listed in
 - Number scraped chapters from their titles, never from list position:
   unnumbered specials shift positions. Duplicate numbers are an error.
 
+### Phase 10 — Automatic reviewer
+
+- The approved artifact is not always the final text: edits made in the
+  site repository after export are invisible to metrics and evaluation.
+  Before trusting or discarding a heuristic, compare it with the published
+  chapters too.
+- Validate rule thresholds on real runs first (paragraph counts looked
+  sound and were pure noise; the length ratio is stable).
+
 ## Self-learning
 
 - After each defect or review finding, extract the reusable invariant, add a

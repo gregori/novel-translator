@@ -151,6 +151,15 @@ def run_identity(workspace: Workspace, run_id: str) -> ChapterIdentity:
     return _run_summary(workspace, run_id).identity
 
 
+def verified_run_inputs(
+    workspace: Workspace, run_id: str
+) -> tuple[ChapterIdentity, TranslationBible, str]:
+    """Return a run's identity, bible snapshot and source, hash-verified."""
+    summary = _run_summary(workspace, run_id)
+    bible, source = _verified_bible_and_source(workspace, run_id, summary)
+    return summary.identity, bible, source
+
+
 def measure_approved(
     workspace: Workspace, run_id: str, approval: EditorialApproval
 ) -> ChapterEditMetricsResult:

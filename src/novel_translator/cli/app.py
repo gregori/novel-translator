@@ -82,6 +82,14 @@ from novel_translator.application.review import (
     MigrateLegacyDraft,
     MigrateLegacyDraftInput,
 )
+from novel_translator.application.review_checks import (
+    ReviewChecks,
+    ReviewChecksInput,
+)
+from novel_translator.application.review_evaluation import (
+    EvaluateReviewChecks,
+    ReviewEvaluationInput,
+)
 from novel_translator.application.translate import (
     StartTranslation,
     StartTranslationInput,
@@ -92,6 +100,7 @@ from novel_translator.domain.errors import (
     ValidationError,
 )
 from novel_translator.domain.models import ArtifactKind, ChapterIdentity
+from novel_translator.domain.review_checks import Finding
 from novel_translator.infrastructure.catalog import load_catalog
 from novel_translator.infrastructure.database import Database
 from novel_translator.infrastructure.export import FilesystemArtifactWriter
@@ -727,6 +736,97 @@ def _render_signals(signals: BibleSignals) -> list[str]:
         for s in signals.substitutions[:10]
     ]
     return lines
+
+
+review_app = typer.Typer(no_args_is_help=True)
+app.add_typer(review_app, name="review")
+
+
+def _render_finding(finding: Finding) -> str:
+    """Render one finding as a single readable line."""
+    where = f"line {finding.line}: " if finding.line is not None else ""
+    quote = f'"{finding.quote}" ' if finding.quote is not None else ""
+    if finding.suggestion is None:
+        hint = ""
+    elif finding.suggestion:
+        hint = f"-> {finding.suggestion} "
+    else:
+        hint = "-> remove "
+    return f"[{finding.rule}] {where}{quote}{hint}({finding.message})"
+
+
+@review_app.command("checks")
+def review_checks_command(
+    run_id: str | None = typer.Argument(None),
+    novel: str | None = typer.Option(None),
+    chapter: int | None = typer.Option(None, min=1),
+    run_choice: int | None = typer.Option(None, min=1),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """List deterministic review findings for a generated draft."""
+    try:
+        selected_run_id = resolve_run_id(
+            run_id, novel, chapter, run_choice, config, workspace
+        )
+        result = ReviewChecks(
+            load_catalog(config), Workspace(workspace)
+        ).execute(ReviewChecksInput(selected_run_id))
+    except NovelTranslatorError as error:
+        fail(error)
+    if json_output:
+        typer.echo(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+        return
+    typer.echo(
+        f"{result.identity.novel} chapter {result.identity.chapter} · "
+        f"checks v{result.checks_version} · "
+        f"{len(result.findings)} findings"
+    )
+    for finding in result.findings:
+        typer.echo(_render_finding(finding))
+
+
+def _ratio(value: float | None) -> str:
+    """Render an optional ratio as a percentage."""
+    return "—" if value is None else f"{value:.0%}"
+
+
+@review_app.command("evaluate")
+def review_evaluate_command(
+    novel: str = typer.Argument(...),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Measure each check against the edits in approved chapters."""
+    try:
+        result = EvaluateReviewChecks(
+            load_catalog(config), Workspace(workspace)
+        ).execute(ReviewEvaluationInput(novel))
+    except NovelTranslatorError as error:
+        fail(error)
+    if json_output:
+        payload = asdict(result)
+        payload["coverage"] = result.coverage
+        for rule, item in zip(payload["rules"], result.rules, strict=True):
+            rule["precision"] = item.precision
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    typer.echo(
+        f"checks v{result.checks_version} · {result.runs} approved runs · "
+        f"{result.edits} edits · coverage {_ratio(result.coverage)}"
+    )
+    for rule in result.rules:
+        typer.echo(
+            f"{rule.rule}: {rule.confirmed}/{rule.findings} confirmed "
+            f"(precision {_ratio(rule.precision)}), "
+            f"{rule.covered_edits} edits covered"
+        )
+    if not result.rules:
+        typer.echo("No findings on approved chapters.")
+    for issue in result.issues:
+        typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
 
 
 @metrics_app.command("chapter")

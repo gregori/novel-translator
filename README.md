@@ -158,6 +158,16 @@ novel-translator migrate-legacy-draft RUN_ID --as-published --note "Published ch
 
 Quando o hash de `draft.md` divergir de `draft.sha256`, o conteúdo gerado original é marcado como indisponível. O sistema não o reconstrói e diffs históricos contra ele não podem ser calculados. Execute a migração uma vez para cada run publicado dos capítulos 27–31 listado na issue #22.
 
+## Verificações automáticas
+
+Antes da revisão humana, `review checks` aponta problemas prováveis no draft gerado: termo da bible ausente, nome em ordem invertida, japonês remanescente, itálico com `*` (o site usa `_`), parágrafo repetido, draft curto demais e substituições que o revisor já fez em pelo menos três outros capítulos. Os achados são sugestões; nada é alterado.
+
+```powershell
+novel-translator review checks --novel gariben --chapter 35
+```
+
+`review evaluate NOVEL` repete as verificações nos capítulos aprovados e mostra, por regra, a precisão (achados confirmados por edições humanas) e a cobertura das edições. Cada capítulo é avaliado só com o histórico dos outros.
+
 ## Métricas editoriais
 
 Mede o trabalho editorial entre o draft gerado e o artefato aprovado vigente (linhas, palavras, taxa de edição, revisões e tempo até a aprovação), sem alterar o workspace:

@@ -713,6 +713,134 @@ continuidade alguma.
 
 ---
 
+# Fase 10 — Revisor automático
+
+## Objetivo
+
+Apontar problemas prováveis no draft antes da revisão humana, para encurtar o
+trabalho editorial sem tirar do revisor a decisão. O revisor automático sugere;
+só o humano edita, revisa e aprova.
+
+## Princípios
+
+- Achados são **sugestões**, nunca edições: nenhum run, draft, revisão,
+  aprovação ou exportação é alterado pelo revisor.
+- Aplicar uma sugestão é uma edição comum na working copy, com
+  `working_copy_id` e `version` otimista; congelar revisão e aprovar seguem
+  como hoje.
+- Todo achado aponta para o hash do artefato revisado. Achados localizados
+  citam um trecho exato (offset, linha e texto); achados de capítulo (termo
+  ausente, draft curto) não têm trecho e só podem ser dispensados. Achado cujo
+  trecho não existe mais no texto atual é descartado como obsoleto, nunca
+  reposicionado por aproximação.
+- Começar por verificações determinísticas, baratas e reproduzíveis; LLM só
+  entra depois de medir o que as regras não alcançam.
+- A utilidade é medida contra as edições humanas reais (conjunto da Fase 7),
+  não por impressão.
+
+## Verificações determinísticas
+
+Projeção derivada, recalculada a cada leitura a partir do artefato e da bible
+snapshot do run (verificados por hash); nada é persistido.
+
+- **Terminologia:** termo japonês da bible presente na fonte cuja forma
+  esperada (`expected_form`) não aparece no draft, ou aparece uma variante
+  conhecida.
+- **Nomes:** nome ou alias de personagem da bible grafado fora da forma
+  canônica.
+- **Japonês remanescente:** kana ou kanji no texto em inglês fora de citações
+  intencionais.
+- **Omissão provável:** draft com menos de 1,5× o tamanho da fonte. Nos runs
+  reais a razão fica entre 2,3× e 2,6×; a contagem de parágrafos não serve,
+  porque o modelo junta e divide parágrafos livremente (59→118, 210→100).
+- **Repetição:** trecho repetido literalmente em sequência (laço do modelo).
+- **Estilo de itálico:** `*texto*` no draft; o novels-site usa `_texto_` em
+  todos os capítulos publicados. Nos capítulos 29, 32 e 33, todas as 22
+  ocorrências foram trocadas antes da publicação.
+- **Substituições recorrentes:** pares `rascunho → aprovado` que o revisor
+  humano aplicou em vários capítulos (`word_substitutions` da Fase 7), quando a
+  forma rejeitada reaparece no draft.
+
+Cada regra tem identificador e versão (`checks_version`), para que as métricas
+comparem regras entre si.
+
+## Revisor por LLM (opcional, posterior)
+
+Só depois que as verificações determinísticas estiverem medidas.
+
+- Entrada: fonte, draft, bible e o contexto do capítulo anterior já gravado no
+  run.
+- Saída estruturada (JSON): categoria, trecho citado do draft, explicação e
+  sugestão. Achado sem citação exata no draft é descartado.
+- O resultado é um artefato imutável e endereçado por hash em
+  `runs/<run_id>/reviews/<review_id>.json`, com provedor, modelo, versão do
+  prompt, hash do artefato revisado e hash do prompt renderizado.
+- Executado como job na fila existente (`job_type = review`), nunca dentro da
+  requisição web.
+
+## Decisões do revisor humano
+
+- Cada achado exibido pode ser aplicado (vira edição na working copy) ou
+  dispensado.
+- Decisões são eventos append-only em `editorial/review_decisions.jsonl`:
+  run, hash do artefato, identificador da regra ou do review, trecho, decisão e
+  timestamp. Nada é apagado.
+- Achado dispensado não reaparece para o mesmo artefato e trecho.
+
+## Avaliação
+
+- Reprocessar os capítulos aprovados do conjunto da Fase 7: um achado é
+  **confirmado** quando o revisor humano alterou aquele trecho entre draft e
+  aprovado.
+- Métricas por regra e por versão: precisão (achados confirmados / achados) e
+  cobertura (trechos editados que algum achado apontou).
+- Taxa de aplicação e de dispensa na web, por regra.
+- Regra com precisão baixa é ajustada ou removida antes de ganhar destaque na
+  interface.
+- Edições feitas no novels-site depois da aprovação não aparecem para a
+  avaliação: nos capítulos 29 e 32 elas eram a maior parte do trabalho.
+  Precisão baixa pode ser cegueira da avaliação, não erro da regra; conferir
+  contra o texto publicado antes de descartar uma regra.
+
+## Interface
+
+- Página do capítulo: painel de achados agrupados por categoria, com contagem
+  no topo e o trecho destacado no texto.
+- Aplicar e dispensar funcionam no celular, sem perder a working copy em
+  conflito (`409` segue as regras da Fase 3).
+- Lista da novel mostra quantos achados abertos cada capítulo tem.
+
+## Entregas
+
+1. Verificações determinísticas no domínio e caso de uso que lista achados de
+   um artefato; CLI `review checks NOVEL CHAPTER`.
+2. Avaliação das regras contra o conjunto aprovado; CLI `review evaluate NOVEL`
+   com precisão e cobertura por regra.
+3. Painel de achados na página do capítulo, com aplicar e dispensar e o log de
+   decisões.
+4. Revisor por LLM como job, somente se a avaliação mostrar lacunas que as
+   regras não cobrem.
+
+## Critérios de aceite
+
+- achados são reproduzíveis: mesmo artefato, bible e `checks_version` geram os
+  mesmos achados;
+- nenhum artefato existente é escrito ou alterado pelo revisor;
+- aplicar uma sugestão passa pela working copy com controle de versão;
+- achado obsoleto (trecho ausente) nunca é aplicado;
+- precisão e cobertura de cada regra são calculadas sobre os capítulos
+  aprovados reais antes de a regra aparecer na interface;
+- a página do capítulo continua utilizável no celular com o painel aberto.
+
+## Fora do escopo
+
+- aplicar sugestões sem ação humana;
+- alterar a bible automaticamente;
+- métricas de referência (BLEU, COMET) e LLM-as-judge para notas globais;
+- RAG ou embeddings.
+
+---
+
 # Estratégia de testes
 
 ## Unidade

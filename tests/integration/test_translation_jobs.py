@@ -147,7 +147,8 @@ def test_migration_applies_on_empty_database(tmp_path: Path) -> None:
         tables = {
             row[0]
             for row in connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
+                "SELECT name FROM sqlite_master"
+                " WHERE type IN ('table', 'index')"
             )
         }
         version = connection.execute(
@@ -158,7 +159,8 @@ def test_migration_applies_on_empty_database(tmp_path: Path) -> None:
 
     assert "translation_jobs" in tables
     assert "working_copies" in tables
-    assert version == "0002"
+    assert "uq_translation_jobs_active_chapter" in tables
+    assert version == "0003"
 
 
 def test_claim_is_atomic_sequential(tmp_path: Path) -> None:

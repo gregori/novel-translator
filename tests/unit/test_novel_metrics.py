@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
-from test_bible_candidates import add_run
+from test_bible_candidates import add_run, registry
 from test_web import build_client
 
 from novel_translator.application.novel_metrics import (
@@ -36,7 +36,9 @@ def test_groups_by_model_and_prompt(tmp_path: Path) -> None:
     workspace = Workspace(tmp_path)
     seed(workspace)
 
-    result = NovelMetrics(workspace).execute(NovelMetricsInput("novel"))
+    result = NovelMetrics(registry(tmp_path), workspace).execute(
+        NovelMetricsInput("novel")
+    )
 
     assert [r.identity.chapter for r in result.chapters] == [1, 2, 3]
     assert [(g.model, g.prompt_version, g.runs) for g in result.groups] == [
@@ -54,7 +56,7 @@ def test_groups_by_model_and_prompt(tmp_path: Path) -> None:
 
 def test_novel_without_approvals_has_no_summary(tmp_path: Path) -> None:
     """An empty novel yields no overall group instead of failing."""
-    result = NovelMetrics(Workspace(tmp_path)).execute(
+    result = NovelMetrics(registry(tmp_path), Workspace(tmp_path)).execute(
         NovelMetricsInput("novel")
     )
 

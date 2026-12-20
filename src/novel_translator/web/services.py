@@ -21,6 +21,10 @@ from novel_translator.application.catalog import (
     ListDashboard,
     ResolveChapter,
 )
+from novel_translator.application.episode_batch import (
+    EnqueueEpisodeBatch,
+    ListKakuyomuEpisodes,
+)
 from novel_translator.application.export import (
     ExportArtifact,
     ListExportHistory,
@@ -82,6 +86,8 @@ class Services:
     list_translation_jobs: ListTranslationJobs
     cancel_translation_job: RequestJobCancellation
     retry_translation_job: RetryTranslationJob
+    list_episodes: ListKakuyomuEpisodes
+    enqueue_episode_batch: EnqueueEpisodeBatch
     site_root: Path | None
 
     def dashboard(self) -> DashboardCatalog:

@@ -1,6 +1,8 @@
 """Command-line entry point for the Novel Translator workflow."""
 
+import io
 import json
+import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, NoReturn
@@ -31,6 +33,13 @@ from novel_translator.application.catalog import (
     ResolveChapter,
     ResolveChapterInput,
 )
+from novel_translator.application.episode_batch import (
+    EnqueueBatchInput,
+    EnqueueEpisodeBatch,
+    EpisodeEntry,
+    ListEpisodesInput,
+    ListKakuyomuEpisodes,
+)
 from novel_translator.application.evaluation_dataset import (
     EvaluationDatasetInput,
     ExportEvaluationDataset,
@@ -40,6 +49,7 @@ from novel_translator.application.export import (
     ExportArtifactInput,
 )
 from novel_translator.application.inspect import GetChapter, GetChapterInput
+from novel_translator.application.jobs import EnqueueTranslation
 from novel_translator.application.metrics import (
     ChapterEditMetrics,
     ChapterEditMetricsInput,
@@ -82,6 +92,10 @@ from novel_translator.infrastructure.catalog import load_catalog
 from novel_translator.infrastructure.database import Database
 from novel_translator.infrastructure.export import FilesystemArtifactWriter
 from novel_translator.infrastructure.github import GitHubSitePublisher
+from novel_translator.infrastructure.jobs import (
+    SqlAlchemyTranslationJobRepository,
+)
+from novel_translator.infrastructure.kakuyomu import KakuyomuTableOfContents
 from novel_translator.infrastructure.providers import (
     OpenCodeGoConfig,
     resolve_provider,
@@ -110,13 +124,34 @@ def fail(error: NovelTranslatorError) -> NoReturn:
     raise typer.Exit(2)
 
 
+def _database(workspace: Path) -> Database:
+    """Open the workspace database, migrating as needed."""
+    database = Database(str(workspace / "working-copies.sqlite"))
+    database.prepare()
+    return database
+
+
 def _working_copies(
     workspace: Path,
 ) -> SqlAlchemyWorkingCopyRepository:
     """Open the workspace's working copy store, migrating as needed."""
-    database = Database(str(workspace / "working-copies.sqlite"))
-    database.prepare()
-    return SqlAlchemyWorkingCopyRepository(database)
+    return SqlAlchemyWorkingCopyRepository(_database(workspace))
+
+
+def _list_episodes(config: Path, workspace: Path) -> ListKakuyomuEpisodes:
+    """Compose the Kakuyomu episode listing over the workspace stores."""
+    registry = load_catalog(config)
+    database = _database(workspace)
+    return ListKakuyomuEpisodes(
+        registry,
+        KakuyomuTableOfContents(),
+        ListChapters(
+            registry,
+            Workspace(workspace),
+            SqlAlchemyWorkingCopyRepository(database),
+        ),
+        SqlAlchemyTranslationJobRepository(database),
+    )
 
 
 def resolve_run_id(
@@ -717,14 +752,15 @@ def metrics_chapter_command(
 def metrics_candidates_command(
     novel: str = typer.Argument(...),
     min_chapters: int = typer.Option(DEFAULT_MIN_CHAPTERS, min=1),
+    config: Path = typer.Option(Path("novels.yaml")),
     workspace: Path = typer.Option(Path(".novel-translator")),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """List reviewer substitutions recurring across approved chapters."""
     try:
-        result = ListBibleCandidates(Workspace(workspace)).execute(
-            BibleCandidatesInput(novel, min_chapters)
-        )
+        result = ListBibleCandidates(
+            load_catalog(config), Workspace(workspace)
+        ).execute(BibleCandidatesInput(novel, min_chapters))
     except NovelTranslatorError as error:
         fail(error)
     if json_output:
@@ -747,15 +783,16 @@ def metrics_export_command(
     novel: str = typer.Argument(...),
     output: Path = typer.Option(..., dir_okay=False),
     overwrite: bool = typer.Option(False),
+    config: Path = typer.Option(Path("novels.yaml")),
     workspace: Path = typer.Option(Path(".novel-translator")),
 ) -> None:
     """Write one JSONL evaluation record per approved, measurable run."""
     if output.exists() and not overwrite:
         fail(ValidationError(f"{output} exists; pass --overwrite."))
     try:
-        result = ExportEvaluationDataset(Workspace(workspace)).execute(
-            EvaluationDatasetInput(novel)
-        )
+        result = ExportEvaluationDataset(
+            load_catalog(config), Workspace(workspace)
+        ).execute(EvaluationDatasetInput(novel))
     except NovelTranslatorError as error:
         fail(error)
     lines = [
@@ -773,6 +810,70 @@ def metrics_export_command(
     typer.echo(f"Records written: {len(lines)} -> {output}")
     for issue in result.issues:
         typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
+
+
+kakuyomu_app = typer.Typer(no_args_is_help=True)
+app.add_typer(kakuyomu_app, name="kakuyomu")
+
+
+def _episode_status(entry: EpisodeEntry) -> str:
+    """Describe an episode's local state in one word or phrase."""
+    if entry.chapter is None:
+        return "special (not batchable)"
+    if entry.queued:
+        return "queued"
+    if entry.state is None:
+        return "new"
+    return entry.state.value.replace("_", " ")
+
+
+@kakuyomu_app.command("episodes")
+def kakuyomu_episodes_command(
+    novel: str = typer.Argument(...),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+) -> None:
+    """List the novel's Kakuyomu episodes with their local state."""
+    try:
+        entries = _list_episodes(config, workspace).execute(
+            ListEpisodesInput(novel)
+        )
+    except NovelTranslatorError as error:
+        fail(error)
+    for entry in entries:
+        number = str(entry.chapter) if entry.chapter else "-"
+        typer.echo(
+            f"{number:>4}  {entry.episode.published_at[:10]}  "
+            f"{_episode_status(entry):<24}  {entry.episode.title}"
+        )
+
+
+@app.command("translate-batch")
+def translate_batch_command(
+    novel: str = typer.Option(...),
+    first: int = typer.Option(..., "--from", min=1),
+    last: int = typer.Option(..., "--to", min=1),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+) -> None:
+    """Queue Kakuyomu episode translations for a chapter range."""
+    try:
+        registry = load_catalog(config)
+        database = _database(workspace)
+        jobs = SqlAlchemyTranslationJobRepository(database)
+        result = EnqueueEpisodeBatch(
+            registry,
+            _list_episodes(config, workspace),
+            EnqueueTranslation(jobs),
+        ).execute(EnqueueBatchInput(novel, first, last))
+    except NovelTranslatorError as error:
+        fail(error)
+    for chapter in result.enqueued:
+        typer.echo(f"Queued chapter {chapter}")
+    for item in result.skipped:
+        typer.echo(f"Skipped chapter {item.chapter}: {item.reason}")
+    if result.enqueued:
+        typer.echo("Run novel-translator-worker to process the queue.")
 
 
 bundle_app = typer.Typer(no_args_is_help=True)
@@ -874,6 +975,9 @@ def migrate_legacy_draft_command(
 
 
 def main() -> None:
-    """Run the CLI application."""
+    """Run the CLI application with UTF-8 output, even when redirected."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     load_environment()
     app()

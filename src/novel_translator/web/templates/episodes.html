@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Kakuyomu episodes — {{ title }} — Novel Translator{% endblock %}
+{% block content %}
+<h1>Kakuyomu episodes</h1>
+<p class="subtitle"><a href="/novels/{{ novel }}">{{ title }}</a> · {{ entries|length }} episodes on Kakuyomu</p>
+
+<form method="post" action="/novels/{{ novel }}/episodes/batch" class="card form">
+  <p class="muted">Queue a translation job for each new chapter in the range (at most {{ max_batch }}). Translated, queued and special episodes are skipped.</p>
+  <div class="toolbar">
+    <label for="first">From</label>
+    <input id="first" name="first" type="number" min="1" inputmode="numeric" required
+           value="{{ range[0] if range else '' }}">
+    <label for="last">To</label>
+    <input id="last" name="last" type="number" min="1" inputmode="numeric" required
+           value="{{ range[1] if range else '' }}">
+    <button class="btn" type="submit">Queue batch</button>
+  </div>
+  {% if not range %}<div class="hint">Every numbered chapter is already translated or queued.</div>{% endif %}
+</form>
+
+<div class="table-scroll card">
+  <table class="metrics-table">
+    <thead><tr><th>Ch.</th><th>Published</th><th>Status</th><th>Title</th></tr></thead>
+    <tbody>
+      {% for entry in entries %}
+      <tr>
+        <td class="num">{% if entry.chapter and entry.state %}<a href="/novels/{{ novel }}/chapters/{{ entry.chapter }}">{{ entry.chapter }}</a>{% else %}{{ entry.chapter or "—" }}{% endif %}</td>
+        <td>{{ entry.episode.published_at[:10] }}</td>
+        <td>
+          {% if entry.chapter is none %}<span class="badge">special</span>
+          {% elif entry.queued %}<span class="badge state-translating">queued</span>
+          {% elif entry.state %}<span class="badge {{ entry.state|state_class }}">{{ entry.state|state_label }}</span>
+          {% else %}<span class="badge">new</span>{% endif %}
+        </td>
+        <td lang="ja">{{ entry.episode.title }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

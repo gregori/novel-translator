@@ -20,10 +20,43 @@ from novel_translator.application.review import (
 )
 from novel_translator.cli.app import app
 from novel_translator.domain.translation import TranslationBible
+from novel_translator.infrastructure.catalog import NovelRegistry, load_catalog
 from novel_translator.infrastructure.workspace import Workspace
 from novel_translator.shared.utils import sha256_text
 
 BIBLE = TranslationBible(title="Novel")
+CATALOG_YAML = """novels:
+  novel:
+    title: Test Novel
+    run_aliases:
+      - old-novel
+    bible: bible.yaml
+    source_directory: sources
+    export:
+      repository: gregori/novels-site
+      directory: src/content/novels/novel
+      filename_template: "{chapter:03}.md"
+    translation:
+      provider: opencode-go
+      model: catalog-model
+"""
+
+
+def catalog_path(tmp_path: Path) -> Path:
+    """Write a catalog registering "novel" with the alias "old-novel"."""
+    root = tmp_path / "catalog"
+    (root / "sources").mkdir(parents=True, exist_ok=True)
+    (root / "bible.yaml").write_text("title: Novel\n", encoding="utf-8")
+    config = root / "novels.yaml"
+    config.write_text(CATALOG_YAML, encoding="utf-8")
+    return config
+
+
+def registry(tmp_path: Path) -> NovelRegistry:
+    """Load the test catalog."""
+    return load_catalog(catalog_path(tmp_path))
+
+
 SOURCE = "文化祭"
 DRAFT = "The cultural fair began today."
 REVISED = "The school festival began today."
@@ -65,7 +98,8 @@ def add_run(
 
 def candidates(workspace: Workspace, min_chapters: int = 3):  # noqa: ANN201
     """Run the use case for the default novel."""
-    return ListBibleCandidates(workspace).execute(
+    catalog = registry(workspace.storage.root)
+    return ListBibleCandidates(catalog, workspace).execute(
         BibleCandidatesInput("novel", min_chapters)
     )
 
@@ -113,7 +147,16 @@ def test_cli_lists_candidates(tmp_path: Path) -> None:
         add_run(workspace, run_id, index)
 
     result = CliRunner().invoke(
-        app, ["metrics", "candidates", "novel", "--workspace", str(tmp_path)]
+        app,
+        [
+            "metrics",
+            "candidates",
+            "novel",
+            "--workspace",
+            str(tmp_path),
+            "--config",
+            str(catalog_path(tmp_path)),
+        ],
     )
 
     assert result.exit_code == 0, result.output
@@ -121,3 +164,17 @@ def test_cli_lists_candidates(tmp_path: Path) -> None:
     assert "cultural fair -> school festival (chapters 1, 2, 3)" in (
         result.output
     )
+
+
+def test_runs_recorded_under_an_alias_belong_to_the_novel(
+    tmp_path: Path,
+) -> None:
+    """Historical run identities declared as run_aliases are measured."""
+    workspace = Workspace(tmp_path)
+    add_run(workspace, "a" * 32, 1, novel="old-novel")
+    add_run(workspace, "b" * 32, 2)
+
+    result = candidates(workspace, min_chapters=2)
+
+    assert result.measured_runs == 2
+    assert result.candidates[0].chapters == (1, 2)

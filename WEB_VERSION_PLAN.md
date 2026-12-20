@@ -587,6 +587,53 @@ da aplicação e para o revisor automático futuro.
 
 ---
 
+# Fase 8 — Tradução em lote a partir do índice do Kakuyomu
+
+## Objetivo
+
+Enfileirar vários capítulos de uma novel de uma vez, descobrindo os episódios
+pelo índice da obra no Kakuyomu, sem copiar IDs de episódio manualmente.
+
+## Índice da obra
+
+- A página pública `https://kakuyomu.jp/works/<work_id>` contém o índice
+  completo no JSON `__NEXT_DATA__` (estado Apollo): `Work.tableOfContentsV2`
+  → `TableOfContentsChapter.episodeUnions` → `Episode` (`id`, `title`,
+  `publishedAt`). Uma única requisição por listagem.
+- O `work_id` vem do `kakuyomu_episode_root` já registrado na novel.
+- O número do capítulo vem do título `第N話`, após normalização NFKC (dígitos
+  de largura total). A posição no índice não é usada: episódios especiais
+  (`第？？話`) deslocariam a numeração.
+- Episódios sem número são listados à parte e nunca entram no lote.
+- Números duplicados no índice são um erro explícito, nunca uma escolha
+  silenciosa.
+
+## Lote
+
+- Cada capítulo selecionado vira um job `episode` na fila existente; o worker
+  continua processando um job por vez, o que limita as requisições ao
+  Kakuyomu.
+- Capítulos que já têm run ou job ativo são pulados e reportados.
+- O lote é limitado (no máximo 20 capítulos por pedido).
+
+## Entregas
+
+1. Adapter do índice e caso de uso de listagem com estado por capítulo; CLI
+   `kakuyomu episodes`.
+2. Caso de uso de enfileiramento em lote; CLI `translate-batch`.
+3. Página web de episódios com seleção por intervalo e progresso pela página
+   de jobs.
+
+## Critérios de aceite
+
+- a listagem mostra número, título, data e estado (traduzido, na fila, novo);
+- especiais e números duplicados são reportados, nunca enfileirados;
+- reenfileirar o mesmo intervalo não cria jobs duplicados;
+- falha ao baixar ou interpretar o índice é um erro orientador, sem jobs
+  parciais.
+
+---
+
 # Estratégia de testes
 
 ## Unidade
@@ -640,8 +687,9 @@ Adicionar também migrações de banco a um teste em banco vazio.
 6. Jobs persistentes e tradução pela web.
 7. Exportação/publicação via GitHub.
 8. Métricas editoriais e avaliações.
-9. Revisor automático.
-10. RAG somente se os dados demonstrarem necessidade.
+9. Tradução em lote pelo índice do Kakuyomu.
+10. Revisor automático.
+11. RAG somente se os dados demonstrarem necessidade.
 
 # Definição de sucesso
 

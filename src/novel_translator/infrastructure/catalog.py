@@ -151,14 +151,24 @@ class NovelRegistry:
                 f"Novel is not registered: {normalized or '<empty>'}."
             ) from error
 
-    def episode_url(self, novel_id: str, episode_id: str) -> str:
-        """Compose one Kakuyomu episode URL from the registered root."""
+    def _episode_root(self, novel_id: str) -> str:
         root = self.novel(novel_id).kakuyomu_episode_root
         if root is None:
             raise ValidationError(
                 f"Novel {novel_id.strip()} has no registered "
                 "kakuyomu_episode_root."
             )
+        return root
+
+    def kakuyomu_work_id(self, novel_id: str) -> str:
+        """Return the numeric Kakuyomu work ID of a registered novel."""
+        return (
+            self._episode_root(novel_id).split("/works/", 1)[1].split("/")[0]
+        )
+
+    def episode_url(self, novel_id: str, episode_id: str) -> str:
+        """Compose one Kakuyomu episode URL from the registered root."""
+        root = self._episode_root(novel_id)
         identifier = episode_id.strip()
         if _EPISODE_ID.fullmatch(identifier) is None:
             raise ValidationError("Episode identifier must be numeric.")

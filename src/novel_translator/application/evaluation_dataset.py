@@ -9,6 +9,7 @@ from novel_translator.application.novel_metrics import (
     measure_novel,
 )
 from novel_translator.domain.errors import IntegrityError, NovelTranslatorError
+from novel_translator.infrastructure.catalog import NovelRegistry
 from novel_translator.infrastructure.workspace import Workspace
 from novel_translator.shared.utils import sha256_text
 
@@ -63,14 +64,17 @@ def _record(
 class ExportEvaluationDataset:
     """Build one evaluation record per approved, measurable run."""
 
-    def __init__(self, workspace: Workspace) -> None:
+    def __init__(self, registry: NovelRegistry, workspace: Workspace) -> None:
+        self._registry = registry
         self._workspace = workspace
 
     def execute(
         self, request: EvaluationDatasetInput
     ) -> EvaluationDatasetResult:
         """Measure the novel's approved runs and attach their texts."""
-        measured = measure_novel(self._workspace, request.novel)
+        measured = measure_novel(
+            self._workspace, self._registry.run_identities(request.novel)
+        )
         records: list[EvaluationRecord] = []
         issues = list(measured.issues)
         for metrics in measured.results:

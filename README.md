@@ -124,6 +124,18 @@ Criar uma revisão congela o conteúdo e seu parent exato; o `draft.md` original
 nunca é modificado. Timestamps técnicos são exibidos explicitamente em UTC.
 
 
+## Tradução em lote pelo Kakuyomu
+
+Para novels com `kakuyomu_episode_root`, a aplicação lê o índice da obra e numera os capítulos pelo título `第N話`; episódios especiais sem número nunca entram no lote.
+
+```powershell
+novel-translator kakuyomu episodes gariben
+novel-translator translate-batch --novel gariben --from 35 --to 40
+novel-translator-worker
+```
+
+Na web, a página **Kakuyomu episodes** da novel lista o índice e enfileira um intervalo. `translate-batch` enfileira um job por capítulo novo (até 20 por pedido) e pula capítulos já traduzidos ou na fila; o worker processa a fila um capítulo por vez.
+
 ## Revisão editorial
 
 Nunca edite `draft.md` diretamente: ele é a saída imutável do modelo e seu hash é validado antes de aprovar ou exportar. Para editar um capítulo, crie uma revisão completa e imutável:

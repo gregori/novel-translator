@@ -3,7 +3,14 @@
 import json
 from pathlib import Path
 
-from test_bible_candidates import DRAFT, REVISED, SOURCE, add_run
+from test_bible_candidates import (
+    DRAFT,
+    REVISED,
+    SOURCE,
+    add_run,
+    catalog_path,
+    registry,
+)
 from typer.testing import CliRunner
 
 from novel_translator.application.evaluation_dataset import (
@@ -19,7 +26,8 @@ def export(tmp_path: Path, *extra: str):  # noqa: ANN201
     """Invoke the CLI export into tmp_path/out.jsonl."""
     output = tmp_path / "out.jsonl"
     args = ["metrics", "export", "novel", "--output", str(output)]
-    args += ["--workspace", str(tmp_path / "ws"), *extra]
+    args += ["--workspace", str(tmp_path / "ws")]
+    args += ["--config", str(catalog_path(tmp_path)), *extra]
     return CliRunner().invoke(app, args), output
 
 
@@ -30,7 +38,7 @@ def test_one_record_per_approved_run_with_texts(tmp_path: Path) -> None:
     add_run(workspace, "a" * 32, 1)
     add_run(workspace, "c" * 32, 3, novel="other")
 
-    result = ExportEvaluationDataset(workspace).execute(
+    result = ExportEvaluationDataset(registry(tmp_path), workspace).execute(
         EvaluationDatasetInput("novel")
     )
 

@@ -10,6 +10,7 @@ from novel_translator.application.metrics import (
     run_identity,
 )
 from novel_translator.domain.errors import NovelTranslatorError
+from novel_translator.infrastructure.catalog import NovelRegistry
 from novel_translator.infrastructure.workspace import Workspace
 
 
@@ -29,12 +30,15 @@ class NovelMeasurements:
     issues: tuple[MetricsIssue, ...]
 
 
-def measure_novel(workspace: Workspace, novel: str) -> NovelMeasurements:
+def measure_novel(
+    workspace: Workspace, identities: frozenset[str]
+) -> NovelMeasurements:
     """Measure each approved run of a novel, reading approvals once.
 
     Args:
         workspace: Workspace holding the runs.
-        novel: Novel identifier recorded in run metadata.
+        identities: Novel identifiers, current and historical, that the
+            runs may record.
 
     Returns:
         Results ordered by chapter and translation time, and one issue per
@@ -45,7 +49,7 @@ def measure_novel(workspace: Workspace, novel: str) -> NovelMeasurements:
     approvals = workspace.approvals.current_approvals()
     for run_id, approval in sorted(approvals.items()):
         try:
-            if run_identity(workspace, run_id).novel != novel:
+            if run_identity(workspace, run_id).novel not in identities:
                 continue
             results.append(measure_approved(workspace, run_id, approval))
         except NovelTranslatorError as error:
@@ -111,12 +115,15 @@ class NovelMetricsResult:
 class NovelMetrics:
     """Aggregate edit metrics by novel and by model and prompt version."""
 
-    def __init__(self, workspace: Workspace) -> None:
+    def __init__(self, registry: NovelRegistry, workspace: Workspace) -> None:
+        self._registry = registry
         self._workspace = workspace
 
     def execute(self, request: NovelMetricsInput) -> NovelMetricsResult:
         """Measure the novel's approved runs and summarize them."""
-        measured = measure_novel(self._workspace, request.novel)
+        measured = measure_novel(
+            self._workspace, self._registry.run_identities(request.novel)
+        )
         by_setup: dict[tuple[str, str], list[ChapterEditMetricsResult]]
         by_setup = defaultdict(list)
         for result in measured.results:

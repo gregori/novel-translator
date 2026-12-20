@@ -29,6 +29,10 @@ from novel_translator.application.catalog import (
     ListDashboard,
     ResolveChapter,
 )
+from novel_translator.application.episode_batch import (
+    EnqueueEpisodeBatch,
+    ListKakuyomuEpisodes,
+)
 from novel_translator.application.export import (
     ExportArtifact,
     ListExportHistory,
@@ -72,6 +76,7 @@ from novel_translator.infrastructure.github import GitHubSitePublisher
 from novel_translator.infrastructure.jobs import (
     SqlAlchemyTranslationJobRepository,
 )
+from novel_translator.infrastructure.kakuyomu import KakuyomuTableOfContents
 from novel_translator.infrastructure.working_copies import (
     SqlAlchemyWorkingCopyRepository,
 )
@@ -221,16 +226,21 @@ def create_app(
         os.environ.get("NOVEL_TRANSLATOR_AUTH_PASSWORD_HASH"),
         os.environ.get("NOVEL_TRANSLATOR_SESSION_SECRET"),
     )
+    list_chapters = ListChapters(registry, workspace, working_copies)
+    enqueue_translation = EnqueueTranslation(job_store)
+    list_episodes = ListKakuyomuEpisodes(
+        registry, KakuyomuTableOfContents(), list_chapters, job_store
+    )
     services = Services(
         registry=registry,
         list_dashboard=ListDashboard(registry, workspace, working_copies),
-        list_chapters=ListChapters(registry, workspace, working_copies),
+        list_chapters=list_chapters,
         resolve_chapter=ResolveChapter(registry, workspace, working_copies),
         read_chapter_for_review=ReadChapterForReview(
             registry, workspace, working_copies
         ),
         list_revisions=ListRevisions(workspace),
-        novel_metrics=NovelMetrics(workspace),
+        novel_metrics=NovelMetrics(registry, workspace),
         get_diff=GetDiff(workspace),
         approve_artifact=ApproveArtifact(workspace),
         revoke_approval=RevokeApproval(workspace),
@@ -249,11 +259,15 @@ def create_app(
         create_revision_from_working_copy=CreateRevisionFromWorkingCopy(
             workspace, working_copies
         ),
-        enqueue_translation=EnqueueTranslation(job_store),
+        enqueue_translation=enqueue_translation,
         get_translation_job=GetTranslationJob(job_store),
         list_translation_jobs=ListTranslationJobs(job_store),
         cancel_translation_job=RequestJobCancellation(job_store),
         retry_translation_job=RetryTranslationJob(job_store),
+        list_episodes=list_episodes,
+        enqueue_episode_batch=EnqueueEpisodeBatch(
+            registry, list_episodes, enqueue_translation
+        ),
         site_root=Path(site_root).resolve() if site_root is not None else None,
     )
     app = FastAPI(

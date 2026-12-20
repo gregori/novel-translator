@@ -7,6 +7,7 @@ from novel_translator.application.novel_metrics import (
     MetricsIssue,
     measure_novel,
 )
+from novel_translator.infrastructure.catalog import NovelRegistry
 from novel_translator.infrastructure.workspace import Workspace
 
 DEFAULT_MIN_CHAPTERS = 3
@@ -41,13 +42,16 @@ class BibleCandidatesResult:
 class ListBibleCandidates:
     """Find substitutions recurring across a novel's approved chapters."""
 
-    def __init__(self, workspace: Workspace) -> None:
+    def __init__(self, registry: NovelRegistry, workspace: Workspace) -> None:
+        self._registry = registry
         self._workspace = workspace
 
     def execute(self, request: BibleCandidatesInput) -> BibleCandidatesResult:
         """Measure every approved run of the novel and group substitutions."""
         chapters: dict[tuple[str, str], set[int]] = defaultdict(set)
-        measured = measure_novel(self._workspace, request.novel)
+        measured = measure_novel(
+            self._workspace, self._registry.run_identities(request.novel)
+        )
         for result in measured.results:
             for item in result.signals.substitutions:
                 key = (item.draft, item.approved)

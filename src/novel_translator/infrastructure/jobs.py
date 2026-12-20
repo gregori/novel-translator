@@ -6,13 +6,13 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import uuid4
 
-from sqlalchemy import Index, Integer, String, Text, select, update
+from sqlalchemy import Index, Integer, String, Text, select, text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError as SqlalchemyIntegrityError
 from sqlalchemy.orm import Mapped, deferred, mapped_column, undefer
 
 from novel_translator.application.jobs import TranslationJobStore
-from novel_translator.domain.errors import IntegrityError
+from novel_translator.domain.errors import IntegrityError, ValidationError
 from novel_translator.domain.jobs import (
     ACTIVE_JOB_STATUSES,
     JobSourceKind,
@@ -27,7 +27,18 @@ class TranslationJobRow(Base):
     """One queued or terminal translation job row."""
 
     __tablename__ = "translation_jobs"
-    __table_args__ = (Index("ix_translation_jobs_status", "status"),)
+    __table_args__ = (
+        Index("ix_translation_jobs_status", "status"),
+        Index(
+            "uq_translation_jobs_active_chapter",
+            "novel",
+            "chapter",
+            unique=True,
+            sqlite_where=text(
+                "status IN ('queued', 'running', 'cancel_requested')"
+            ),
+        ),
+    )
 
     job_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     job_type: Mapped[str] = mapped_column(String(32))
@@ -78,6 +89,11 @@ class SqlAlchemyTranslationJobRepository(TranslationJobStore):
             try:
                 session.commit()
             except SqlalchemyIntegrityError as error:
+                if self.find_active(job.novel, job.chapter) is not None:
+                    raise ValidationError(
+                        f"Novel {job.novel} chapter {job.chapter} already "
+                        "has an active translation job."
+                    ) from error
                 raise IntegrityError(
                     "A translation job already exists."
                 ) from error

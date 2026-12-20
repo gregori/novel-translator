@@ -153,6 +153,17 @@ Python code **must** pass the quality gates listed in
   Markdown italics and glued punctuation become false substitutions.
   Validate every text heuristic against the real local workspace, not only
   synthetic fixtures.
+- A novel owns every run recorded under its ID or a `run_aliases` entry:
+  filter runs with `NovelRegistry.run_identities`, never by exact ID.
+
+### Phase 8 — Kakuyomu batch translation
+
+- An invariant guarded by check-then-insert ("one active job per
+  chapter") must also be a database constraint (partial unique index);
+  batches and mobile double-submits make the race real. Map the
+  constraint violation back to the same typed validation error.
+- Number scraped chapters from their titles, never from list position:
+  unnumbered specials shift positions. Duplicate numbers are an error.
 
 ## Self-learning
 

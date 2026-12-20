@@ -452,14 +452,11 @@ pull_request_url
 
 # Fase 7 — Dados editoriais e avaliação
 
-Após alguns capítulos revisados, começar a extrair:
+## Objetivo
 
-- número de alterações por capítulo;
-- linhas adicionadas e removidas;
-- termos corrigidos;
-- mudanças de nomes e honoríficos;
-- tempo entre tradução e aprovação;
-- modelo e versão do prompt utilizados.
+Medir o trabalho editorial entre o draft gerado e o texto aprovado, para
+comparar modelos e prompts, atualizar a translation bible e, futuramente,
+construir um revisor automático.
 
 Esses dados formarão o conjunto de avaliação para:
 
@@ -468,7 +465,125 @@ Esses dados formarão o conjunto de avaliação para:
 - atualizar a translation bible;
 - construir futuramente um revisor automático.
 
-Não implementar RAG antes de identificar uma necessidade recorrente que a bible não resolva.
+Não implementar RAG antes de identificar uma necessidade recorrente que a bible
+não resolva.
+
+## Princípios
+
+- Métricas são uma **projeção derivada**, recalculável, nunca fonte de verdade.
+  Nenhum artefato existente (run, draft, revisão, aprovação, exportação) muda.
+- Entradas são fatos endereçados por hash: o `draft` do run e o artefato
+  aprovado vigente. Os bytes são verificados antes do cálculo.
+- Cada resultado registra `metrics_version`, `draft_hash`, `approved_hash` e
+  `bible_hash`; mudar o algoritmo incrementa a versão.
+- Calcular sob demanda a partir de um único índice de runs (lição da fase 2).
+  Persistir cache só quando houver lentidão medida.
+- Runs sem aprovação, corrompidos ou com artefato ilegível degradam
+  individualmente como issues tipadas e não interrompem a agregação.
+- Nenhuma chamada a LLM nesta fase: todas as métricas são determinísticas.
+
+## Fonte dos dados
+
+| Dado | Origem existente |
+|---|---|
+| draft | artefato `draft` do run (`RunRecord`) |
+| texto aprovado | artefato aprovado vigente (ver regra abaixo) |
+| cadeia de revisões | `RevisionRecord.parent` |
+| modelo, provider, prompt | `RunRecord.model`, `provider`, `prompt_version`, `prompt_hash` |
+| bible | `RunRecord.bible_hash`, `bible_version` |
+| custo e duração | `RunCompletion` (`duration_seconds`, tokens) |
+| tempo até aprovação | `RunRecord.timestamp` → `EditorialApproval.timestamp` |
+
+A aprovação é por artefato, então um run pode ter mais de um artefato
+aprovado ao mesmo tempo. O **artefato aprovado vigente** de um run é aquele
+cuja última decisão é `approved=true` e cujo evento de aprovação é o mais
+recente entre esses. Um run sem artefato nessas condições fica fora do
+conjunto.
+
+Vários runs do mesmo capítulo (modelos ou prompts diferentes) são registros
+independentes. Isso é desejado para comparar modelos sobre o mesmo source.
+
+Se o draft for aprovado sem revisão, as métricas de edição são zero; o
+capítulo continua no conjunto, pois isso é um resultado legítimo do modelo.
+
+## Entregas incrementais
+
+### 7.1 Métricas de edição por capítulo
+
+Caso de uso `ChapterEditMetrics` (camada de aplicação, entrada e resultado
+tipados), com diff `difflib` entre draft e texto aprovado, após normalizar
+linhas para `\n`:
+
+- linhas adicionadas, removidas e alteradas;
+- palavras alteradas e taxa de edição (`palavras alteradas / palavras do draft`);
+- número de revisões até a aprovada;
+- tempo entre tradução e aprovação;
+- modelo, provider, `prompt_version` e `bible_version`.
+
+Superfície: comando CLI `metrics chapter` com saída legível e `--json`.
+
+### 7.2 Sinais da translation bible
+
+Usando a bible do hash registrado no run:
+
+- **aderência terminológica**: para cada termo da `terminology` cuja forma
+  japonesa aparece no source, verificar se a tradução esperada aparece no draft
+  e no aprovado;
+- **nomes e aliases**: nomes de `characters` presentes no aprovado e ausentes
+  ou grafados de outra forma no draft;
+- **honoríficos**: contagem de sufixos (`-san`, `-kun`, `-sama`, `-chan`,
+  `-senpai`, `-sensei`) no draft e no aprovado;
+- **substituições recorrentes**: pares de palavras trocadas pelo revisor
+  (`draft → aprovado`), extraídos do diff palavra a palavra.
+
+Substituições que se repetem em três ou mais capítulos são listadas como
+**candidatas a entrada na bible**. A sugestão é só informativa: a bible não é
+alterada automaticamente.
+
+### 7.3 Agregação e página web
+
+- Agregação por novel, por modelo e por `prompt_version`: média e mediana da
+  taxa de edição, aderência terminológica e tempo até aprovação.
+- Página web somente leitura "Métricas", acessível a partir do dashboard e da
+  página da novel, com tabela por capítulo e ligação para a revisão do capítulo.
+- Hashes e IDs completos ficam apenas na superfície de detalhes técnicos.
+
+### 7.4 Conjunto de avaliação exportável
+
+Comando CLI `metrics export` que gera um JSONL, um registro por capítulo
+aprovado, com: identidade, metadados do run, source, draft, aprovado,
+métricas e hashes. Este arquivo é a base para comparar modelos e prompts fora
+da aplicação e para o revisor automático futuro.
+
+## Fora do escopo
+
+- avaliação de qualidade por LLM (LLM-as-judge);
+- métricas de referência (BLEU, COMET);
+- alteração automática da bible;
+- revisor automático;
+- RAG ou embeddings.
+
+## Critérios de aceite
+
+- métricas de um capítulo são reproduzíveis: mesmos hashes e mesma
+  `metrics_version` produzem o mesmo resultado;
+- só o artefato aprovado vigente é usado; aprovação revogada tira o capítulo
+  do conjunto;
+- draft aprovado sem revisão produz edição zero e permanece no conjunto;
+- artefato com hash divergente vira issue tipada e não interrompe a agregação;
+- agregação lê o workspace uma única vez por requisição;
+- nenhum artefato existente é escrito ou alterado;
+- página de métricas funciona no celular;
+- JSONL exportado tem um registro por capítulo aprovado, com hashes
+  verificáveis.
+
+## Testes
+
+- unidade: diff com CRLF, texto idêntico, capítulo vazio, aderência
+  terminológica com termo ausente no source, honoríficos;
+- integração: múltiplos runs do mesmo capítulo, aprovação revogada, revisão
+  aprovada sobre revisão, artefato corrompido;
+- interface: página renderizada com e sem dados, verificada no celular.
 
 ---
 

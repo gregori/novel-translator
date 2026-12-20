@@ -59,6 +59,58 @@ class ApprovalRepository:
             raise IntegrityError("Approval events are invalid.") from error
         return events
 
+    def current_approval(self, run_id: str) -> EditorialApproval | None:
+        """Return the most recently approved artifact still approved."""
+        latest: dict[ArtifactKey, tuple[int, EditorialApproval]] = {}
+        for index, raw in enumerate(self.approval_events(run_id)):
+            event = self._as_editorial(run_id, raw)
+            if event is not None:
+                key = (
+                    event.artifact_kind,
+                    event.artifact_id,
+                    event.content_hash,
+                )
+                latest[key] = (index, event)
+        approved = [item for item in latest.values() if item[1].approved]
+        if not approved:
+            return None
+        return max(approved, key=lambda item: item[0])[1]
+
+    @classmethod
+    def _as_editorial(
+        cls, run_id: str, raw: dict[str, object]
+    ) -> EditorialApproval | None:
+        """Normalize one v1 or v2 approval record, or None if unusable."""
+        if raw.get("schema_version") == 2:
+            key = cls._v2_key(
+                raw.get("artifact_kind"),
+                raw.get("artifact_id"),
+                raw.get("content_hash"),
+            )
+            version = 2
+        else:
+            draft_hash = raw.get("draft_hash")
+            key = (
+                (ArtifactKind.GENERATED_DRAFT, None, draft_hash)
+                if isinstance(draft_hash, str)
+                else None
+            )
+            version = 1
+        if key is None:
+            return None
+        timestamp = raw.get("timestamp")
+        if not isinstance(timestamp, str):
+            raise IntegrityError("Approval event timestamp is invalid.")
+        return EditorialApproval(
+            schema_version=version,
+            run_id=run_id,
+            artifact_kind=key[0],
+            artifact_id=key[1],
+            content_hash=key[2],
+            approved=bool(raw.get("approved")),
+            timestamp=timestamp,
+        )
+
     def is_approved(self, run_id: str, draft_hash: str) -> bool:
         """Return the latest matching approval decision for a run and hash."""
         path = self._storage.safe(Path("editorial") / "approvals.jsonl")

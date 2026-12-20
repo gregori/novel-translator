@@ -31,6 +31,11 @@ from novel_translator.application.export import (
     ExportArtifactInput,
 )
 from novel_translator.application.inspect import GetChapter, GetChapterInput
+from novel_translator.application.metrics import (
+    ChapterEditMetrics,
+    ChapterEditMetricsInput,
+    ChapterEditMetricsResult,
+)
 from novel_translator.application.novels import (
     RegisterNovel,
     RegisterNovelInput,
@@ -62,7 +67,7 @@ from novel_translator.domain.errors import (
     NovelTranslatorError,
     ValidationError,
 )
-from novel_translator.domain.models import ChapterIdentity
+from novel_translator.domain.models import ArtifactKind, ChapterIdentity
 from novel_translator.infrastructure.catalog import load_catalog
 from novel_translator.infrastructure.database import Database
 from novel_translator.infrastructure.export import FilesystemArtifactWriter
@@ -595,6 +600,72 @@ def diff_command(
         typer.echo(result.content, nl=False)
     except NovelTranslatorError as error:
         fail(error)
+
+
+metrics_app = typer.Typer(no_args_is_help=True)
+app.add_typer(metrics_app, name="metrics")
+
+
+def _format_duration(seconds: float) -> str:
+    """Render a non-negative duration as days, hours and minutes."""
+    minutes = int(max(seconds, 0) // 60)
+    days, minutes = divmod(minutes, 24 * 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{days}d {hours}h {minutes}m"
+
+
+def _render_metrics(result: ChapterEditMetricsResult) -> str:
+    """Render chapter edit metrics for everyday reading."""
+    counts = result.counts
+    approved = (
+        f"revision ({result.revision_count} in chain)"
+        if result.approved_kind is ArtifactKind.REVISION
+        else "generated draft"
+    )
+    return "\n".join(
+        [
+            f"Novel: {result.identity.novel}  "
+            f"Chapter: {result.identity.chapter}",
+            f"Model: {result.provider}/{result.model}  "
+            f"Prompt: {result.prompt_version}  "
+            f"Bible: {result.bible_version or '-'}",
+            f"Approved: {approved}",
+            f"Lines: +{counts.lines_added} -{counts.lines_removed} "
+            f"~{counts.lines_changed}",
+            f"Words changed: {counts.words_changed}/{counts.draft_words} "
+            f"({counts.edit_rate:.1%})",
+            "Time to approval: "
+            f"{_format_duration(result.seconds_to_approval)}",
+        ]
+    )
+
+
+@metrics_app.command("chapter")
+def metrics_chapter_command(
+    run_id: str | None = typer.Argument(None),
+    novel: str | None = typer.Option(None),
+    chapter: int | None = typer.Option(None, min=1),
+    run_choice: int | None = typer.Option(None, min=1),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Show edits from the generated draft to the approved artifact."""
+    try:
+        selected_run_id = resolve_run_id(
+            run_id, novel, chapter, run_choice, config, workspace
+        )
+        result = ChapterEditMetrics(Workspace(workspace)).execute(
+            ChapterEditMetricsInput(selected_run_id)
+        )
+    except NovelTranslatorError as error:
+        fail(error)
+    if json_output:
+        payload = asdict(result)
+        payload["counts"]["edit_rate"] = result.counts.edit_rate
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        typer.echo(_render_metrics(result))
 
 
 bundle_app = typer.Typer(no_args_is_help=True)

@@ -146,6 +146,17 @@ novel-translator migrate-legacy-draft RUN_ID --as-published --note "Published ch
 
 Quando o hash de `draft.md` divergir de `draft.sha256`, o conteúdo gerado original é marcado como indisponível. O sistema não o reconstrói e diffs históricos contra ele não podem ser calculados. Execute a migração uma vez para cada run publicado dos capítulos 27–31 listado na issue #22.
 
+## Métricas editoriais
+
+Mede o trabalho editorial entre o draft gerado e o artefato aprovado vigente (linhas, palavras, taxa de edição, revisões e tempo até a aprovação), sem alterar o workspace:
+
+```powershell
+novel-translator metrics chapter --novel gariben --chapter 29
+novel-translator metrics chapter --novel gariben --chapter 29 --json
+```
+
+Runs sem draft gerado íntegro (legados migrados) não têm métricas.
+
 ## Proveniência dos prompts
 
 Runs novos usam `schema_version: 2`. Runs antigos, sem esse campo, continuam

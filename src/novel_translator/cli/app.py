@@ -72,6 +72,10 @@ from novel_translator.application.publish import (
     PublishExport,
     PublishExportInput,
 )
+from novel_translator.application.published_import import (
+    ImportPublishedInput,
+    ImportPublishedText,
+)
 from novel_translator.application.review import (
     CreateRevision,
     CreateRevisionInput,
@@ -113,6 +117,7 @@ from novel_translator.infrastructure.providers import (
     OpenCodeGoConfig,
     resolve_provider,
 )
+from novel_translator.infrastructure.site_checkout import site_commit
 from novel_translator.infrastructure.source import (
     load_bible,
     read_revision_input,
@@ -919,6 +924,47 @@ def metrics_export_command(
     typer.echo(f"Records written: {len(lines)} -> {output}")
     for issue in result.issues:
         typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
+
+
+site_app = typer.Typer(no_args_is_help=True)
+app.add_typer(site_app, name="site")
+
+
+@site_app.command("import")
+def site_import_command(
+    novel: str = typer.Argument(...),
+    chapter: int | None = typer.Option(None, min=1),
+    dry_run: bool = typer.Option(False, "--dry-run"),
+    site_root: Path | None = typer.Option(
+        None, "--site-root", envvar="NOVEL_TRANSLATOR_SITE_ROOT"
+    ),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+) -> None:
+    """Import published chapters that differ from their approved artifact."""
+    if site_root is None:
+        fail(
+            ValidationError("Provide the novels-site checkout (--site-root).")
+        )
+    try:
+        result = ImportPublishedText(
+            load_catalog(config), Workspace(workspace)
+        ).execute(
+            ImportPublishedInput(
+                novel, site_root, chapter, dry_run, site_commit(site_root)
+            )
+        )
+    except NovelTranslatorError as error:
+        fail(error)
+    for item in result.chapters:
+        typer.echo(
+            f"chapter {item.chapter} ({item.run_id[:8]}): {item.outcome}"
+        )
+    if not result.chapters:
+        typer.echo("No approved chapters to compare.")
+    for issue in result.issues:
+        where = f"chapter {issue.chapter}" if issue.chapter else "run"
+        typer.echo(f"Issue: {where}: {issue.reason}", err=True)
 
 
 kakuyomu_app = typer.Typer(no_args_is_help=True)

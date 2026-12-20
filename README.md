@@ -158,6 +158,16 @@ novel-translator migrate-legacy-draft RUN_ID --as-published --note "Published ch
 
 Quando o hash de `draft.md` divergir de `draft.sha256`, o conteúdo gerado original é marcado como indisponível. O sistema não o reconstrói e diffs históricos contra ele não podem ser calculados. Execute a migração uma vez para cada run publicado dos capítulos 27–31 listado na issue #22.
 
+## Texto publicado de volta
+
+Edições feitas direto no novels-site depois da aprovação voltam como revisão aprovada do run:
+
+```bash
+novel-translator site import gariben --site-root ../novels-site --dry-run
+```
+
+Sem `--dry-run`, cada capítulo cujo texto publicado difere do artefato aprovado vira uma revisão filha dele, já aprovada. Repetir não cria nada; o checkout do site não é alterado.
+
 ## Verificações automáticas
 
 Antes da revisão humana, `review checks` aponta problemas prováveis no draft gerado: termo da bible ausente, nome em ordem invertida, japonês remanescente, itálico com `*` (o site usa `_`), parágrafo repetido, draft curto demais e substituições que o revisor já fez em pelo menos três outros capítulos. Os achados são sugestões; nada é alterado.

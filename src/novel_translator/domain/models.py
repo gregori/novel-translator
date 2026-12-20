@@ -60,6 +60,7 @@ class RevisionKind(StrEnum):
 
     MANUAL = "manual"
     LEGACY_PUBLISHED_SNAPSHOT = "legacy_published_snapshot"
+    PUBLISHED_IMPORT = "published_import"
 
 
 class RunEntryError(Enum):

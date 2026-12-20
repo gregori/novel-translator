@@ -82,6 +82,7 @@ def create_revision_from_artifact(
     expected_parent_hash: str,
     note: str | None,
     revision_id: str,
+    revision_kind: RevisionKind = RevisionKind.MANUAL,
 ) -> RevisionRecord:
     """Create a revision after resolving and verifying its selected parent."""
     if artifact_kind is ArtifactKind.GENERATED_DRAFT:
@@ -108,7 +109,8 @@ def create_revision_from_artifact(
         content,
         RevisionParent(parent_kind, artifact_id, artifact.content_hash, True),
         note,
-        revision_id=revision_id,
+        revision_kind,
+        revision_id,
     )
 
 

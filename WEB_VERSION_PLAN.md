@@ -888,6 +888,101 @@ Adicionar também migrações de banco a um teste em banco vazio.
 
 ---
 
+# Fase 11 — Importação do texto publicado
+
+## Motivação
+
+Nos capítulos 29 e 32 a maior parte das edições humanas foi feita no
+novels-site depois da aprovação: 16 e 18 trocas, contra 11 feitas na
+ferramenta. Métricas, avaliação do revisor e futuras decisões (revisor por LLM,
+RAG) medem só o artefato aprovado e por isso enxergam uma fração do trabalho
+real. A fase traz o texto publicado de volta como revisão do run que o
+exportou, sem mudar o fluxo de quem prefere editar no site.
+
+## Princípios
+
+- O texto publicado vira uma revisão imutável comum, com pai verificado; nada
+  existente é reescrito.
+- O run é o que tem aprovação atual para o capítulo, entre as identidades da
+  novel (incluindo `run_aliases`); com mais de um, nada é escolhido em silêncio.
+- Importar é idempotente: repetir não cria revisões duplicadas.
+- O checkout do novels-site é somente leitura para esta fase.
+
+## Resolução
+
+Os dados reais desmentiram a ideia inicial de resolver pelo histórico de
+exportação: os capítulos 27–33 foram publicados à mão (PRs #5–#7 do
+novels-site) e o único evento de exportação aponta para um caminho antigo.
+Para cada capítulo com run aprovado da novel:
+
+1. o destino vem de `export_destination(novel, chapter, site_root)`;
+2. com mais de um run aprovado no capítulo, vira issue pedindo que se revogue
+   os demais; capítulos publicados sem run (1–26) nem entram na lista;
+3. o pai é o artefato aprovado atual (draft ou revisão), verificado pelo hash
+   da aprovação; falha de integridade vira issue do capítulo;
+4. o corpo publicado é o arquivo sem o bloco de front matter gerado pela
+   exportação, com finais de linha normalizados para `\n`.
+
+## Decisão por capítulo
+
+| Situação | Resultado |
+| --- | --- |
+| corpo igual ao artefato exportado | sem edições, nada é criado |
+| revisão com o mesmo conteúdo e o mesmo pai já existe | já importado, nada é criado |
+| corpo diferente | nova revisão, filha do artefato exportado |
+| arquivo ausente ou front matter inválido | issue do capítulo |
+
+A revisão importada recebe a nota `importado do novels-site` com o commit do
+checkout (`git rev-parse HEAD`) quando disponível, e é aprovada: a publicação
+já foi a decisão humana, e a aprovação passa a apontar para o texto que o
+leitor vê. Nenhum evento de exportação é criado, porque o arquivo não saiu da
+ferramenta. Uma working copy ativa não é tocada; a página avisa que existe
+revisão mais nova.
+
+## Efeito nas métricas e na avaliação
+
+Métricas e `review evaluate` passam a comparar o draft com o texto publicado
+sem mudança de código, porque leem o artefato aprovado. Ao fim da fase,
+`review evaluate gariben` é repetido e o resultado registrado aqui: hoje a
+regra `italic-style` mede 19% de precisão só por cegueira da avaliação, contra
+22 de 22 confirmações no texto publicado.
+
+## Interface
+
+- CLI `site import NOVEL [--chapter N] [--dry-run]`: lista por capítulo o
+  resultado da tabela acima e cria as revisões fora do `--dry-run`.
+- Web, na página do capítulo com `NOVEL_TRANSLATOR_SITE_ROOT` definido:
+  "Published text differs" com o diff contra o artefato exportado e o botão
+  "Import as revision".
+
+## Entregas
+
+1. Caso de uso de importação com resolução pela aprovação atual,
+   idempotência e issues; CLI com `--dry-run`. Implementado; numa cópia dos
+   dados reais importou 27, 28, 29 e 32 (os mesmos capítulos editados após a
+   aprovação na investigação), repetir não gravou nada, e `review evaluate`
+   passou de 11 para 45 edições, com `italic-style` em 22/27 (81%) — os 5
+   restantes são do capítulo 34, ainda não publicado.
+2. Aviso, diff e importação na página do capítulo.
+3. Importação dos capítulos reais, nova avaliação do revisor e registro dos
+   números nesta fase.
+
+## Critérios de aceite
+
+- repetir a importação não cria revisões nem aprovações novas;
+- a revisão importada tem como pai exatamente o artefato exportado;
+- capítulo sem run, arquivo ausente ou artefato corrompido degrada sozinho e
+  aparece como issue;
+- o checkout do novels-site não é escrito;
+- CRLF e o front matter da exportação não geram revisão espúria.
+
+## Fora do escopo
+
+- capítulos publicados antes da ferramenta, sem run;
+- sincronizar no sentido inverso ou observar o repositório automaticamente;
+- importar edições de capítulos exportados por outro caminho que não o
+  histórico de exportação.
+
 # Ordem recomendada das entregas
 
 1. Workflow editorial e migração — issue #22.
@@ -901,7 +996,8 @@ Adicionar também migrações de banco a um teste em banco vazio.
 9. Tradução em lote pelo índice do Kakuyomu.
 10. Contexto do capítulo anterior.
 11. Revisor automático.
-12. RAG somente se os dados demonstrarem necessidade.
+12. Importação do texto publicado.
+13. RAG somente se os dados demonstrarem necessidade.
 
 # Definição de sucesso
 

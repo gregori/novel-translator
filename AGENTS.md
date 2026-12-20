@@ -179,6 +179,14 @@ Python code **must** pass the quality gates listed in
 - Client-side edits must go through the editor's input event so autosave
   stays the only write path and keeps version/conflict checks.
 
+### Phase 11 — Published text import
+
+- Check a planned lookup key against real ledgers before coding: the
+  export history had one stale event while chapters were published by
+  hand, so resolving runs by export would have imported nothing.
+- Idempotent imports use a deterministic artifact ID derived from run,
+  parent hash and content hash; a found ID finishes the missing approval.
+
 ## Self-learning
 
 - After each defect or review finding, extract the reusable invariant, add a

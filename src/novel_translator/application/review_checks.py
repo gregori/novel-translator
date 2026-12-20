@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from novel_translator.application.bible_candidates import (
     DEFAULT_MIN_CHAPTERS,
@@ -10,15 +11,18 @@ from novel_translator.application.bible_candidates import (
     ListBibleCandidates,
 )
 from novel_translator.application.metrics import verified_run_inputs
-from novel_translator.domain.models import ChapterIdentity
+from novel_translator.domain.errors import ValidationError
+from novel_translator.domain.models import ChapterIdentity, ReviewDismissal
 from novel_translator.domain.review_checks import (
     CHECKS_VERSION,
     Finding,
     RecurringSubstitution,
+    finding_target,
     run_checks,
 )
 from novel_translator.infrastructure.catalog import NovelRegistry
 from novel_translator.infrastructure.workspace import Workspace
+from novel_translator.shared.utils import sha256_text
 
 
 def recurring_for(
@@ -53,9 +57,14 @@ def all_substitutions(
 
 @dataclass(frozen=True, slots=True)
 class ReviewChecksInput:
-    """Select the run whose generated draft is checked."""
+    """Select the run and, optionally, the editable text to check.
+
+    Without ``text`` the run's verified generated draft is checked. With
+    it, findings are suggestions about that text, such as a working copy.
+    """
 
     run_id: str
+    text: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +76,7 @@ class ReviewChecksResult:
     identity: ChapterIdentity
     artifact_hash: str
     findings: tuple[Finding, ...]
+    dismissed: int = 0
 
 
 class ReviewChecks:
@@ -81,15 +91,23 @@ class ReviewChecks:
         identity, bible, source = verified_run_inputs(
             self._workspace, request.run_id
         )
-        draft = self._workspace.runs.generated_draft(request.run_id)
+        if request.text is None:
+            draft = self._workspace.runs.generated_draft(request.run_id)
+            text, text_hash = draft.content, draft.content_hash
+        else:
+            text, text_hash = request.text, sha256_text(request.text)
+        findings = run_checks(bible, source, text, self._recurring(identity))
+        hidden = self._workspace.review_decisions.dismissed(request.run_id)
+        visible = tuple(
+            f for f in findings if (f.rule, finding_target(f)) not in hidden
+        )
         return ReviewChecksResult(
             CHECKS_VERSION,
             request.run_id,
             identity,
-            draft.content_hash,
-            run_checks(
-                bible, source, draft.content, self._recurring(identity)
-            ),
+            text_hash,
+            visible,
+            len(findings) - len(visible),
         )
 
     def _recurring(
@@ -98,3 +116,34 @@ class ReviewChecks:
         novel = self._registry.novel_for_run(identity.novel)
         candidates = all_substitutions(self._registry, self._workspace, novel)
         return recurring_for(candidates, identity.chapter)
+
+
+@dataclass(frozen=True, slots=True)
+class DismissFindingInput:
+    """Identify one finding of a run by rule and target."""
+
+    run_id: str
+    rule: str
+    target: str
+
+
+class DismissFinding:
+    """Record that a reviewer does not want to see one finding again."""
+
+    def __init__(self, workspace: Workspace) -> None:
+        self._workspace = workspace
+
+    def execute(self, request: DismissFindingInput) -> ReviewDismissal:
+        """Append a dismissal after validating the run and the finding."""
+        if not request.rule.strip() or not request.target:
+            raise ValidationError("A finding needs a rule and a target.")
+        self._workspace.reader.inspect_run(request.run_id)
+        dismissal = ReviewDismissal(
+            request.run_id,
+            request.rule.strip(),
+            request.target,
+            CHECKS_VERSION,
+            datetime.now(UTC).isoformat(),
+        )
+        self._workspace.review_decisions.append_dismissal(dismissal)
+        return dismissal

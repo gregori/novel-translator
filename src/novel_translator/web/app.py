@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -50,6 +51,10 @@ from novel_translator.application.novel_metrics import NovelMetrics
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
 from novel_translator.application.review import GetDiff, ListRevisions
+from novel_translator.application.review_checks import (
+    DismissFinding,
+    ReviewChecks,
+)
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -123,6 +128,14 @@ def _publish_export(
         return None
     publisher = GitHubSitePublisher(github_token)
     return PublishExport(workspace, registry, publisher)
+
+
+def asset_version() -> str:
+    """Return a short hash of the app assets for cache busting."""
+    digest = hashlib.sha256()
+    for name in ("app.css", "app.js"):
+        digest.update((STATIC / name).read_bytes())
+    return digest.hexdigest()[:12]
 
 
 def _register_filters(templates: Jinja2Templates) -> None:
@@ -268,6 +281,8 @@ def create_app(
         enqueue_episode_batch=EnqueueEpisodeBatch(
             registry, list_episodes, enqueue_translation
         ),
+        review_checks=ReviewChecks(registry, workspace),
+        dismiss_finding=DismissFinding(workspace),
         site_root=Path(site_root).resolve() if site_root is not None else None,
     )
     app = FastAPI(
@@ -278,7 +293,10 @@ def create_app(
     )
     app.state.auth = auth
     app.state.services = services
-    templates = Jinja2Templates(directory=str(TEMPLATES))
+    assets = {"asset_version": asset_version()}
+    templates = Jinja2Templates(
+        directory=str(TEMPLATES), context_processors=[lambda _: assets]
+    )
     _register_filters(templates)
     app.state.templates = templates
     app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")

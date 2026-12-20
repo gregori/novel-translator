@@ -171,6 +171,17 @@ class RunRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class ReviewDismissal:
+    """A reviewer's decision to hide one finding for a run."""
+
+    run_id: str
+    rule: str
+    target: str
+    checks_version: int
+    timestamp: str
+
+
+@dataclass(frozen=True, slots=True)
 class RunCompletion:
     """Application-computed audit values for a completed translation run."""
 

@@ -130,6 +130,8 @@ def chapter_urls(
         "bundle_url": f"{base}/bundle{suffix}",
         "bundle_import_url": f"{base}/bundle/import",
         "publish_url": f"{base}/publish{suffix}",
+        "findings_url": f"{base}/findings{suffix}",
+        "dismiss_url": f"{base}/findings/dismiss{suffix}",
     }
 
 

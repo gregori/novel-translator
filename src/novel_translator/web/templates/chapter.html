@@ -73,6 +73,14 @@
 </div>
 </div>
 
+{% if has_draft %}
+<h2>Reviewer findings</h2>
+<div id="findings-panel" hx-get="{{ view.urls.findings_url }}"
+     hx-trigger="load" hx-swap="outerHTML">
+  <p class="muted">Checking…</p>
+</div>
+{% endif %}
+
 <h2>History</h2>
 <ul class="listing card">
   {% if has_draft %}

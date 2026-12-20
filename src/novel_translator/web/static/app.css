@@ -877,3 +877,15 @@ form.card select {
     display: none;
   }
 }
+
+.finding-change {
+  overflow-wrap: anywhere;
+  margin: 0.25rem 0;
+}
+.finding-change del {
+  color: var(--vermilion);
+}
+.finding-change ins {
+  color: var(--ok);
+  text-decoration: none;
+}

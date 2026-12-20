@@ -818,6 +818,10 @@ Só depois que as verificações determinísticas estiverem medidas.
    com precisão e cobertura por regra.
 3. Painel de achados na página do capítulo, com aplicar e dispensar e o log de
    decisões.
+   Implementado: o painel carrega à parte e verifica a working copy salva (ou
+   o draft); aplicar edita o editor e só o autosave grava; um trecho que não
+   está mais no offset nem é único não é aplicado; dispensas valem para a
+   mesma regra e o mesmo trecho no run.
 4. Revisor por LLM como job, somente se a avaliação mostrar lacunas que as
    regras não cobrem.
 

@@ -39,6 +39,11 @@ class RecurringSubstitution:
     approved: str
 
 
+def finding_target(finding: Finding) -> str:
+    """Return what a dismissal of this finding refers to."""
+    return finding.quote if finding.quote is not None else finding.message
+
+
 def _anchored(
     rule: str, match: re.Match[str], message: str, suggestion: str | None
 ) -> Finding:

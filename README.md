@@ -166,6 +166,8 @@ Antes da revisão humana, `review checks` aponta problemas prováveis no draft g
 novel-translator review checks --novel gariben --chapter 35
 ```
 
+Na web, a página do capítulo mostra os achados da working copy salva (ou do draft). "Apply" altera o editor e o autosave grava; "Dismiss" registra a decisão em `editorial/review_decisions.jsonl` e oculta o achado.
+
 `review evaluate NOVEL` repete as verificações nos capítulos aprovados e mostra, por regra, a precisão (achados confirmados por edições humanas) e a cobertura das edições. Cada capítulo é avaliado só com o histórico dos outros.
 
 ## Métricas editoriais

@@ -173,6 +173,11 @@ Python code **must** pass the quality gates listed in
   chapters too.
 - Validate rule thresholds on real runs first (paragraph counts looked
   sound and were pure noise; the length ratio is stable).
+- Static assets need a content-hash query (`asset_version`): a cached
+  `app.js` silently drops new client behavior after a deploy. A browser
+  check is invalid until the served script's size matches the source.
+- Client-side edits must go through the editor's input event so autosave
+  stays the only write path and keeps version/conflict checks.
 
 ## Self-learning
 

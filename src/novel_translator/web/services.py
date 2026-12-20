@@ -42,6 +42,10 @@ from novel_translator.application.novel_metrics import NovelMetrics
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
 from novel_translator.application.review import GetDiff, ListRevisions
+from novel_translator.application.review_checks import (
+    DismissFinding,
+    ReviewChecks,
+)
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -88,6 +92,8 @@ class Services:
     retry_translation_job: RetryTranslationJob
     list_episodes: ListKakuyomuEpisodes
     enqueue_episode_batch: EnqueueEpisodeBatch
+    review_checks: ReviewChecks
+    dismiss_finding: DismissFinding
     site_root: Path | None
 
     def dashboard(self) -> DashboardCatalog:

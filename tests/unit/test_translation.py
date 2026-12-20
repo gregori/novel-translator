@@ -7,6 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
+from novel_translator.application.previous_chapter import (
+    PreviousChapterContext,
+)
 from novel_translator.application.translate import (
     StartTranslation,
     StartTranslationInput,
@@ -17,7 +20,10 @@ from novel_translator.domain.errors import (
     ValidationError,
 )
 from novel_translator.domain.models import (
+    ArtifactKind,
     ChapterIdentity,
+    ContextAbsence,
+    EditorialArtifact,
     RunStatus,
     SegmentPromptManifest,
 )
@@ -47,21 +53,24 @@ def translate(
     progress: Mock | None = None,
     retry_notice: Mock | None = None,
     segment_limit: int = 60_000,
+    previous_chapter: PreviousChapterContext | None = None,
 ) -> str:
     """Execute the public translation use case and return its run ID."""
     return (
         StartTranslation(workspace, gateway)
         .execute(
             StartTranslationInput(
-                identity,
-                source,
-                bible,
-                provider,
-                model,
-                volume,
-                segment_limit,
-                progress,
-                retry_notice,
+                identity=identity,
+                source=source,
+                bible=bible,
+                provider=provider,
+                model=model,
+                previous_chapter=previous_chapter
+                or PreviousChapterContext("", absence=ContextAbsence.NONE),
+                volume=volume,
+                segment_limit=segment_limit,
+                progress=progress,
+                retry_notice=retry_notice,
             )
         )
         .run_id
@@ -458,3 +467,71 @@ def test_example_bible_fields_are_rendered_in_translation_prompt(
     assert "Honorific rule: Preserve meaningful honorifics." in prompt
     assert "Naming convention: Use canonical character names." in prompt
     assert "Style: Use natural English prose." in prompt
+
+
+def test_previous_chapter_ending_reaches_only_the_first_segment(
+    tmp_path: Path,
+) -> None:
+    """The previous chapter opens the run; later segments keep own context."""
+    gateway = Mock()
+    gateway.translate.side_effect = ["One.", "Two."]
+    previous = PreviousChapterContext(
+        "He closed the door.",
+        run_id="a" * 32,
+        artifact=EditorialArtifact(
+            ArtifactKind.REVISION, "b" * 32, "He closed the door.", "c" * 64
+        ),
+    )
+
+    run_id = translate(
+        Workspace(tmp_path),
+        gateway,
+        ChapterIdentity("novel", 5),
+        SourceDocument("first\nsecond\n", "test"),
+        TranslationBible.model_validate({"title": "Novel"}),
+        "test",
+        "test-model",
+        segment_limit=7,
+        previous_chapter=previous,
+    )
+
+    first, second = [c.args[0] for c in gateway.translate.call_args_list]
+    assert "Ending of the previous chapter" in first
+    assert "He closed the door." in first
+    assert "He closed the door." not in second
+    run = json.loads(
+        (tmp_path / "runs" / run_id / "run.json").read_text(encoding="utf-8")
+    )
+    assert run["prompt_version"] == "v2"
+    assert run["previous_chapter"] == {
+        "chapter": 4,
+        "context_hash": sha256_text("He closed the door."),
+        "run_id": "a" * 32,
+        "artifact_kind": "revision",
+        "artifact_id": "b" * 32,
+        "artifact_hash": "c" * 64,
+        "absence": None,
+    }
+
+
+def test_absent_previous_chapter_is_recorded(tmp_path: Path) -> None:
+    """Without context the prompt is unchanged and the reason is kept."""
+    gateway = Mock()
+    gateway.translate.return_value = "One."
+
+    run_id = translate(
+        Workspace(tmp_path),
+        gateway,
+        ChapterIdentity("novel", 1),
+        SourceDocument("first\n", "test"),
+        TranslationBible.model_validate({"title": "Novel"}),
+        "test",
+        "test-model",
+    )
+
+    assert "previous chapter" not in gateway.translate.call_args.args[0]
+    run = json.loads(
+        (tmp_path / "runs" / run_id / "run.json").read_text(encoding="utf-8")
+    )
+    assert run["previous_chapter"]["absence"] == "none"
+    assert run["previous_chapter"]["run_id"] is None

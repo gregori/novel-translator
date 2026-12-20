@@ -64,6 +64,10 @@ from novel_translator.application.prepare import (
     PrepareTranslation,
     PrepareTranslationInput,
 )
+from novel_translator.application.previous_chapter import (
+    PreviousChapterInput,
+    ResolvePreviousChapter,
+)
 from novel_translator.application.publish import (
     PublishExport,
     PublishExportInput,
@@ -346,7 +350,8 @@ def translate(
 ) -> None:
     """Translate a registered chapter into an immutable draft."""
     try:
-        prepared = PrepareTranslation(load_catalog(config)).execute(
+        registry = load_catalog(config)
+        prepared = PrepareTranslation(registry).execute(
             PrepareTranslationInput(
                 novel=novel,
                 chapter=chapter,
@@ -365,16 +370,20 @@ def translate(
                 base_url, prepared.model, api_key, request_timeout
             ),
         )
-        result = StartTranslation(
-            Workspace(workspace),
-            selection.gateway,
-        ).execute(
+        store = Workspace(workspace)
+        previous = ResolvePreviousChapter(store).execute(
+            PreviousChapterInput(
+                registry.run_identities(prepared.novel), prepared.chapter
+            )
+        )
+        result = StartTranslation(store, selection.gateway).execute(
             StartTranslationInput(
                 identity=ChapterIdentity(prepared.novel, prepared.chapter),
                 source=read_source(prepared.source),
                 bible=load_bible(prepared.bible),
                 provider=selection.name,
                 model=selection.model,
+                previous_chapter=previous,
                 volume=prepared.volume,
                 progress=lambda index, total, attempt: typer.echo(
                     f"Translating segment {index}/{total} "

@@ -202,6 +202,37 @@ def test_run_once_translates_and_persists_run(
     assert run_once(config, store, factory_for(gateway)) is False
 
 
+def test_batch_chapter_receives_previous_chapter_draft(
+    tmp_path: Path,
+) -> None:
+    """Chapter 2 of a batch gets chapter 1's fresh draft as context."""
+    store = make_store(tmp_path)
+    config = make_config(tmp_path)
+    source = write_source(tmp_path)
+    enqueue(store, source, chapter=1)
+    second = enqueue(store, source, chapter=2)
+    gateway = Mock()
+    gateway.translate.side_effect = ["Ending of chapter one.", "Two."]
+
+    assert run_once(config, store, factory_for(gateway))
+    assert run_once(config, store, factory_for(gateway))
+
+    prompts = [call.args[0] for call in gateway.translate.call_args_list]
+    assert "Ending of the previous chapter" not in prompts[0]
+    assert "Ending of chapter one." in prompts[1]
+    finished = store.get(second.job_id)
+    assert finished is not None and finished.run_id is not None
+    run = json.loads(
+        (
+            config.workspace_root / "runs" / finished.run_id / "run.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert run["prompt_version"] == "v2"
+    assert run["previous_chapter"]["chapter"] == 1
+    assert run["previous_chapter"]["artifact_kind"] == "generated_draft"
+    assert run["previous_chapter"]["absence"] is None
+
+
 def test_run_once_reports_segment_progress(tmp_path: Path) -> None:
     """Progress callbacks persist the final segment counters."""
     store = make_store(tmp_path)

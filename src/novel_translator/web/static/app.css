@@ -860,7 +860,7 @@ form.card input[type="radio"] {
   flex-shrink: 0;
 }
 
-form.card input[type="file"] {
+input[type="file"] {
   max-width: 100%;
 }
 

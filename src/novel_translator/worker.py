@@ -35,6 +35,10 @@ from novel_translator.application.prepare import (
     PrepareTranslation,
     PrepareTranslationInput,
 )
+from novel_translator.application.previous_chapter import (
+    PreviousChapterInput,
+    ResolvePreviousChapter,
+)
 from novel_translator.application.translate import (
     StartTranslation,
     StartTranslationInput,
@@ -273,6 +277,9 @@ def _execute_claimed(
     )
     beats.start()
     try:
+        previous = ResolvePreviousChapter(workspace).execute(
+            PreviousChapterInput(registry.run_identities(novel), chapter)
+        )
         result = StartTranslation(workspace, gateway).execute(
             StartTranslationInput(
                 identity=ChapterIdentity(novel, chapter),
@@ -280,6 +287,7 @@ def _execute_claimed(
                 bible=bible,
                 provider=provider_name,
                 model=model_name,
+                previous_chapter=previous,
                 volume=volume,
                 segment_limit=job.segment_limit,
                 progress=(

@@ -634,6 +634,85 @@ pelo índice da obra no Kakuyomu, sem copiar IDs de episódio manualmente.
 
 ---
 
+# Fase 9 — Contexto do capítulo anterior
+
+## Objetivo
+
+Dar ao modelo o final do capítulo anterior em inglês, para manter tom, cena,
+falante e fio narrativo entre capítulos. Hoje a continuidade existe só entre
+segmentos do mesmo capítulo (`PREVIOUS_TRANSLATION_CONTEXT_CHARS`); como um
+capítulo costuma caber em um segmento, quase toda tradução começa sem
+continuidade alguma.
+
+## Fonte do contexto
+
+- O capítulo `N-1` da mesma novel, resolvido entre todos os runs da novel
+  (ID e `run_aliases`, via `NovelRegistry.run_identities`).
+- Ordem de preferência:
+  1. artefato aprovado vigente (draft ou revisão aprovada);
+  2. draft do run concluído mais recente, quando não houver aprovação.
+- Run falho ou incompleto nunca é fonte.
+- O artefato é verificado por hash antes do uso; hash divergente cancela o
+  contexto (tradução segue sem ele) e é reportado, nunca usado em silêncio.
+- Usa-se o final do texto, limitado a `PREVIOUS_TRANSLATION_CONTEXT_CHARS`,
+  cortado em limite de parágrafo.
+- Sem capítulo anterior disponível (capítulo 1, capítulos traduzidos fora da
+  ferramenta), a tradução segue como hoje, sem contexto.
+
+## Prompt
+
+- O contexto entra apenas no primeiro segmento, com a mesma instrução de
+  continuidade já usada entre segmentos ("continuity only; do not repeat it").
+- Os segmentos seguintes mantêm a continuidade interna atual.
+- `PROMPT_TEMPLATE_VERSION` passa para `v2`, para que as métricas da Fase 7
+  comparem taxa de edição entre `v1` e `v2`.
+
+## Proveniência
+
+- O `run.json` registra a origem do contexto: `run_id`, tipo do artefato
+  (draft, revisão), hash do artefato e hash do trecho usado; ou o motivo de
+  ausência (`none`, `integrity`).
+- `continuity_context_hash` do primeiro segmento passa a cobrir esse trecho.
+- Runs antigos sem o campo continuam legíveis.
+
+## Lote
+
+- O worker processa um job por vez, em ordem de criação; no lote, o capítulo
+  `N` encontra o draft de `N-1` já concluído.
+- Se `N-1` falhar, `N` segue sem contexto e o run registra a ausência.
+- O contexto é resolvido quando o job começa a executar, não ao enfileirar.
+
+## Entregas
+
+1. Caso de uso de resolução do contexto anterior (aprovado → draft), com
+   verificação por hash e motivo de ausência tipado.
+2. Integração em `StartTranslation`: contexto no primeiro segmento, prompt
+   `v2` e proveniência no `run.json`.
+3. Exibição da origem do contexto nos detalhes técnicos do capítulo na web.
+
+## Critérios de aceite
+
+- capítulo com anterior aprovado usa o texto aprovado; sem aprovação, usa o
+  draft mais recente concluído;
+- runs gravados sob alias contam como capítulo anterior;
+- hash divergente ou ausência de anterior não falham a tradução e ficam
+  registrados;
+- o prompt renderizado e o manifesto são reproduzíveis a partir dos hashes
+  gravados;
+- lote `N..N+k` usa o draft de cada capítulo anterior do próprio lote;
+- métricas agrupam `v1` e `v2` separadamente.
+
+## Fora do escopo
+
+- resumo do capítulo anterior ou da novel gerado por LLM. Só entra se as
+  métricas do prompt `v2` e a revisão mostrarem erros recorrentes de contexto
+  longo que a bible não resolve; mesmo então, começa por um resumo curto dos
+  últimos capítulos, como artefato revisável e endereçado por hash;
+- contexto de mais de um capítulo;
+- RAG ou busca por trechos relevantes.
+
+---
+
 # Estratégia de testes
 
 ## Unidade
@@ -688,8 +767,9 @@ Adicionar também migrações de banco a um teste em banco vazio.
 7. Exportação/publicação via GitHub.
 8. Métricas editoriais e avaliações.
 9. Tradução em lote pelo índice do Kakuyomu.
-10. Revisor automático.
-11. RAG somente se os dados demonstrarem necessidade.
+10. Contexto do capítulo anterior.
+11. Revisor automático.
+12. RAG somente se os dados demonstrarem necessidade.
 
 # Definição de sucesso
 

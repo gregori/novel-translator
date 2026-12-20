@@ -9,6 +9,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from test_publish import FakePublisher
 
@@ -667,6 +668,92 @@ def test_technical_details_expose_available_audit_hashes(
     assert sha256_text("Draft text.") in technical
     for digit in "12345":
         assert digit * 64 in technical
+
+
+class _Definitions(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: dict[str, str] = {}
+        self._tag: str | None = None
+        self._term = ""
+
+    def handle_starttag(
+        self, tag: str, attrs: list[tuple[str, str | None]]
+    ) -> None:
+        self._tag = tag if tag in ("dt", "dd") else None
+
+    def handle_endtag(self, tag: str) -> None:
+        self._tag = None
+
+    def handle_data(self, data: str) -> None:
+        if self._tag == "dt":
+            self._term = data.strip()
+        elif self._tag == "dd":
+            self.rows[self._term] = data.strip()
+
+
+def technical_definitions(html: str) -> dict[str, str]:
+    """Return technical detail terms mapped to their values."""
+    parser = _Definitions()
+    parser.feed(html)
+    return parser.rows
+
+
+def test_technical_details_show_previous_chapter_context(
+    tmp_path: Path,
+) -> None:
+    """The context origin is auditable; legacy runs show nothing."""
+    client, workspace = build_client(tmp_path)
+    create_run(workspace, "a" * 32, chapter=2)
+    create_run(workspace, "b" * 32, chapter=3)
+    run_file = workspace / "runs" / ("b" * 32) / "run.json"
+    run = json.loads(run_file.read_text(encoding="utf-8"))
+    run["previous_chapter"] = {
+        "chapter": 2,
+        "context_hash": "e" * 64,
+        "run_id": "a" * 32,
+        "artifact_kind": "generated_draft",
+        "artifact_id": None,
+        "artifact_hash": "f" * 64,
+        "absence": None,
+    }
+    run_file.write_text(json.dumps(run), encoding="utf-8")
+
+    rows = technical_definitions(client.get("/novels/novel/chapters/3").text)
+    legacy = technical_definitions(client.get("/novels/novel/chapters/2").text)
+
+    assert rows["previous chapter context"] == "chapter 2: generated_draft"
+    assert rows["previous run id"] == "a" * 32
+    assert rows["previous artifact hash"] == "f" * 64
+    assert rows["previous context hash"] == "e" * 64
+    assert "previous chapter context" not in legacy
+
+
+@pytest.mark.parametrize(
+    ("absence", "label"),
+    [
+        ("none", "chapter 2: none available"),
+        ("integrity", "chapter 2: not used, integrity check failed"),
+    ],
+)
+def test_previous_chapter_absence_is_explained(
+    tmp_path: Path, absence: str, label: str
+) -> None:
+    """A run without context says why."""
+    client, workspace = build_client(tmp_path)
+    create_run(workspace, "b" * 32, chapter=3)
+    run_file = workspace / "runs" / ("b" * 32) / "run.json"
+    run = json.loads(run_file.read_text(encoding="utf-8"))
+    run["previous_chapter"] = {
+        "chapter": 2,
+        "context_hash": "e" * 64,
+        "absence": absence,
+    }
+    run_file.write_text(json.dumps(run), encoding="utf-8")
+
+    rows = technical_definitions(client.get("/novels/novel/chapters/3").text)
+
+    assert rows["previous chapter context"] == label
 
 
 def test_draft_approval_is_scoped_to_selected_run_and_artifact(

@@ -34,6 +34,7 @@ from novel_translator.application.jobs import (
     RequestJobCancellation,
     RetryTranslationJob,
 )
+from novel_translator.application.novel_metrics import NovelMetrics
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
 from novel_translator.application.review import GetDiff, ListRevisions
@@ -59,6 +60,7 @@ class Services:
     resolve_chapter: ResolveChapter
     read_chapter_for_review: ReadChapterForReview
     list_revisions: ListRevisions
+    novel_metrics: NovelMetrics
     get_diff: GetDiff
     approve_artifact: ApproveArtifact
     revoke_approval: RevokeApproval

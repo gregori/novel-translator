@@ -42,6 +42,7 @@ from novel_translator.application.jobs import (
     RequestJobCancellation,
     RetryTranslationJob,
 )
+from novel_translator.application.novel_metrics import NovelMetrics
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
 from novel_translator.application.review import GetDiff, ListRevisions
@@ -82,7 +83,9 @@ from novel_translator.web.routes.translate import router as translate_router
 from novel_translator.web.services import Services
 from novel_translator.web.viewmodels import (
     diff_html,
+    format_duration,
     format_elapsed,
+    format_percent,
     format_timestamp,
     render_markdown,
     state_class,
@@ -125,6 +128,8 @@ def _register_filters(templates: Jinja2Templates) -> None:
     templates.env.filters["elapsed"] = format_elapsed
     templates.env.filters["markdown"] = render_markdown
     templates.env.filters["diff"] = diff_html
+    templates.env.filters["percent"] = format_percent
+    templates.env.filters["duration"] = format_duration
 
 
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -225,6 +230,7 @@ def create_app(
             registry, workspace, working_copies
         ),
         list_revisions=ListRevisions(workspace),
+        novel_metrics=NovelMetrics(workspace),
         get_diff=GetDiff(workspace),
         approve_artifact=ApproveArtifact(workspace),
         revoke_approval=RevokeApproval(workspace),

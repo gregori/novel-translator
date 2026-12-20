@@ -2,7 +2,7 @@
 {% block title %}{{ title }} — Novel Translator{% endblock %}
 {% block content %}
 <h1>{{ title }}</h1>
-<p class="subtitle">{{ total }} chapters · {{ novel }}</p>
+<p class="subtitle">{{ total }} chapters · {{ novel }} · <a href="/novels/{{ novel }}/metrics">Editorial metrics</a></p>
 
 <form class="search-form"
       hx-get="/novels/{{ novel }}"

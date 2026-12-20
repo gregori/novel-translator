@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Metrics — {{ title }} — Novel Translator{% endblock %}
+{% block content %}
+<h1>Editorial metrics</h1>
+<p class="subtitle"><a href="/novels/{{ novel }}">{{ title }}</a> · edits from generated draft to approved text</p>
+
+{% set overall = result.overall %}
+{% if overall %}
+<div class="card metric-tiles">
+  <div><span class="metric-value">{{ overall.runs }}</span><span class="metric-label">approved runs</span></div>
+  <div><span class="metric-value">{{ overall.median_edit_rate|percent }}</span><span class="metric-label">median edit rate</span></div>
+  <div><span class="metric-value">{{ overall.draft_term_adherence|percent }}</span><span class="metric-label">draft term adherence</span></div>
+  <div><span class="metric-value">{{ overall.median_seconds_to_approval|duration }}</span><span class="metric-label">median time to approval</span></div>
+</div>
+
+<h2>By model and prompt</h2>
+<div class="table-scroll card">
+  <table class="metrics-table">
+    <thead>
+      <tr><th>Model</th><th>Prompt</th><th>Runs</th><th>Mean edit</th><th>Median edit</th><th>Terms</th><th>Median approval</th></tr>
+    </thead>
+    <tbody>
+      {% for group in result.groups %}
+      <tr>
+        <td>{{ group.model }}</td>
+        <td>{{ group.prompt_version }}</td>
+        <td class="num">{{ group.runs }}</td>
+        <td class="num">{{ group.mean_edit_rate|percent }}</td>
+        <td class="num">{{ group.median_edit_rate|percent }}</td>
+        <td class="num">{{ group.draft_term_adherence|percent }} <span class="muted">({{ group.terms_in_source }})</span></td>
+        <td class="num">{{ group.median_seconds_to_approval|duration }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2>By chapter</h2>
+<div class="table-scroll card">
+  <table class="metrics-table">
+    <thead>
+      <tr><th>Chapter</th><th>Model</th><th>Edit rate</th><th>Lines ± ~</th><th>Terms</th><th>Revisions</th><th>Approval</th></tr>
+    </thead>
+    <tbody>
+      {% for item in result.chapters %}
+      {% set terms = item.signals.terms %}
+      <tr>
+        <td><a class="chapter-link" href="/novels/{{ novel }}/chapters/{{ item.identity.chapter }}">Chapter {{ item.identity.chapter }}</a></td>
+        <td>{{ item.model }}</td>
+        <td class="num">{{ item.counts.edit_rate|percent }}</td>
+        <td class="num">+{{ item.counts.lines_added }} −{{ item.counts.lines_removed }} ~{{ item.counts.lines_changed }}</td>
+        <td class="num">{% if terms %}{{ terms|selectattr("in_draft")|list|length }}/{{ terms|length }}{% else %}—{% endif %}</td>
+        <td class="num">{{ item.revision_count }}</td>
+        <td class="num">{{ item.seconds_to_approval|duration }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty">
+  No measurable approved chapters yet.
+  <div class="hint">Approve a chapter to start collecting editorial metrics.</div>
+</div>
+{% endif %}
+
+{% if result.chapters %}
+<details class="tech">
+  <summary>Technical details</summary>
+  <dl>
+    {% for item in result.chapters %}
+    <dt>Chapter {{ item.identity.chapter }}</dt>
+    <dd>run {{ item.run_id }} · draft {{ item.draft_hash }} · approved {{ item.approved_kind.value }} {{ item.approved_hash }} · bible {{ item.bible_hash }} · metrics v{{ item.metrics_version }}</dd>
+    {% endfor %}
+  </dl>
+</details>
+{% endif %}
+
+{% if result.issues %}
+<details class="tech">
+  <summary>Runs that could not be measured ({{ result.issues|length }})</summary>
+  <ul class="listing">
+    {% for issue in result.issues %}
+    <li class="row"><div class="grow code">{{ issue.run_id }}</div><span class="badge">{{ issue.reason }}</span></li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+{% endblock %}

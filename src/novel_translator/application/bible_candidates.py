@@ -3,8 +3,10 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
-from novel_translator.application.metrics import measure_approved, run_identity
-from novel_translator.domain.errors import NovelTranslatorError
+from novel_translator.application.novel_metrics import (
+    MetricsIssue,
+    measure_novel,
+)
 from novel_translator.infrastructure.workspace import Workspace
 
 DEFAULT_MIN_CHAPTERS = 3
@@ -28,14 +30,6 @@ class BibleCandidate:
 
 
 @dataclass(frozen=True, slots=True)
-class MetricsIssue:
-    """An approved run that could not be measured."""
-
-    run_id: str
-    reason: str
-
-
-@dataclass(frozen=True, slots=True)
 class BibleCandidatesResult:
     """Candidates plus the runs measured and those that degraded."""
 
@@ -53,21 +47,11 @@ class ListBibleCandidates:
     def execute(self, request: BibleCandidatesInput) -> BibleCandidatesResult:
         """Measure every approved run of the novel and group substitutions."""
         chapters: dict[tuple[str, str], set[int]] = defaultdict(set)
-        issues: list[MetricsIssue] = []
-        measured = 0
-        approvals = self._workspace.approvals.current_approvals()
-        for run_id, approval in sorted(approvals.items()):
-            try:
-                identity = run_identity(self._workspace, run_id)
-                if identity.novel != request.novel:
-                    continue
-                result = measure_approved(self._workspace, run_id, approval)
-            except NovelTranslatorError as error:
-                issues.append(MetricsIssue(run_id, str(error)))
-                continue
-            measured += 1
+        measured = measure_novel(self._workspace, request.novel)
+        for result in measured.results:
             for item in result.signals.substitutions:
-                chapters[(item.draft, item.approved)].add(identity.chapter)
+                key = (item.draft, item.approved)
+                chapters[key].add(result.identity.chapter)
         candidates = sorted(
             (
                 BibleCandidate(draft, approved, tuple(sorted(found)))
@@ -77,5 +61,5 @@ class ListBibleCandidates:
             key=lambda c: (-len(c.chapters), c.draft, c.approved),
         )
         return BibleCandidatesResult(
-            tuple(candidates), measured, tuple(issues)
+            tuple(candidates), len(measured.results), measured.issues
         )

@@ -158,6 +158,8 @@ novel-translator metrics candidates gariben --min-chapters 3
 
 `metrics chapter` também mostra sinais da translation bible do run: aderência terminológica (termos presentes no source, com a forma esperada antes de qualquer explicação entre parênteses), contagem de nomes e aliases, honoríficos e substituições curtas feitas na revisão. `metrics candidates` lista substituições repetidas em vários capítulos aprovados como candidatas a entrada na bible; a bible nunca é alterada automaticamente.
 
+Na web, a página **Metrics** de cada novel (link no dashboard e na página da novel) resume a taxa de edição, a aderência terminológica e o tempo até a aprovação por modelo e versão de prompt, com uma tabela por capítulo.
+
 Runs sem draft gerado íntegro (legados migrados) não têm métricas.
 
 ## Proveniência dos prompts

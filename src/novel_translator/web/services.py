@@ -95,7 +95,7 @@ class Services:
     enqueue_episode_batch: EnqueueEpisodeBatch
     review_checks: ReviewChecks
     dismiss_finding: DismissFinding
-    import_published: ImportPublishedText
+    import_published: ImportPublishedText | None
     site_root: Path | None
 
     def dashboard(self) -> DashboardCatalog:

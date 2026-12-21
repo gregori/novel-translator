@@ -1013,9 +1013,13 @@ padrão do repositório pelo GitHub.
    1. porta `PublishedSource`, adaptadores de checkout e GitHub, CLI
       `site import` usando o GitHub sem `--site-root`; testes com
       `httpx.MockTransport` provando commit fixo, 404 como issue, falha HTTP
-      degradada e nenhuma requisição além de `GET`;
+      degradada e nenhuma requisição além de `GET`. Implementado: dry-run
+      real pelo GitHub no workspace local deu 27–33 inalterados e o 34 como
+      "Not published" (não está no `main`);
    2. painel e importação na página do capítulo usando a fonte selecionada;
-      deploy no k3s e verificação no celular;
+      deploy no k3s e verificação no celular. Código implementado e
+      verificado localmente pelo GitHub (mobile; a nota da revisão importada
+      traz o commit do `main`); falta o deploy;
    3. importação dos capítulos 35–44 no k3s (painel ou `site import` dentro
       do pod), `review evaluate gariben` lá e registro dos números aqui.
 

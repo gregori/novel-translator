@@ -18,6 +18,9 @@ from novel_translator.cli.app import app
 from novel_translator.domain.errors import ValidationError
 from novel_translator.domain.models import ArtifactKind, RevisionKind
 from novel_translator.domain.published import published_body
+from novel_translator.infrastructure.published_sources import (
+    CheckoutPublishedSource,
+)
 from novel_translator.infrastructure.workspace import Workspace
 from novel_translator.shared.utils import sha256_text
 
@@ -37,9 +40,10 @@ def run_import(
     workspace: Workspace, site: Path, dry_run: bool = False
 ) -> ImportPublishedResult:
     """Import the test novel."""
+    catalog = registry(workspace.storage.root)
     return ImportPublishedText(
-        registry(workspace.storage.root), workspace
-    ).execute(ImportPublishedInput("novel", site, dry_run=dry_run))
+        catalog, workspace, CheckoutPublishedSource(catalog, site)
+    ).execute(ImportPublishedInput("novel", dry_run=dry_run))
 
 
 def outcomes(result: ImportPublishedResult) -> list[ImportOutcome]:

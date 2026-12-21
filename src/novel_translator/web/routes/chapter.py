@@ -238,6 +238,7 @@ def chapter_page(
             "flash": FLASH_MESSAGES.get(flash_key) if flash_key else None,
             "last_export": last_export,
             "export_enabled": services.site_root is not None,
+            "published_enabled": services.import_published is not None,
             "export_repository": export_config.repository,
             "export_path": (
                 f"{export_config.directory.as_posix()}/"

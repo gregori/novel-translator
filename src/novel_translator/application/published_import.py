@@ -4,8 +4,7 @@ import difflib
 from collections import defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
-from typing import cast
+from typing import Protocol, cast
 
 from novel_translator.application.approve import (
     ApproveArtifact,
@@ -37,15 +36,31 @@ class ImportOutcome(StrEnum):
     IMPORTED = "imported"
 
 
+class PublishedSource(Protocol):
+    """Read-only access to the chapters as published on the novels-site."""
+
+    def revision(self, novel: str) -> str | None:
+        """Return the commit that every read of one import uses."""
+        ...
+
+    def read(
+        self, novel: str, chapter: int, revision: str | None
+    ) -> str | None:
+        """Return the published file at the revision, or None if absent."""
+        ...
+
+    def location(self, novel: str, chapter: int) -> str:
+        """Describe where the chapter is published, for messages."""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class ImportPublishedInput:
-    """Select the novel, the site checkout and optionally one chapter."""
+    """Select the novel and optionally one chapter."""
 
     novel: str
-    site_root: Path
     chapter: int | None = None
     dry_run: bool = False
-    site_commit: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,13 +99,20 @@ def import_revision_id(run_id: str, parent_hash: str, body: str) -> str:
 class ImportPublishedText:
     """Import published bodies that differ from the approved artifact."""
 
-    def __init__(self, registry: NovelRegistry, workspace: Workspace) -> None:
+    def __init__(
+        self,
+        registry: NovelRegistry,
+        workspace: Workspace,
+        source: PublishedSource,
+    ) -> None:
         self._registry = registry
         self._workspace = workspace
+        self._source = source
 
     def execute(self, request: ImportPublishedInput) -> ImportPublishedResult:
         """Compare every approved chapter of the novel with the site."""
         candidates, issues = self._approved_by_chapter(request)
+        revision = self._source.revision(request.novel) if candidates else None
         chapters: list[PublishedChapter] = []
         for chapter, approvals in sorted(candidates.items()):
             if len(approvals) > 1:
@@ -103,7 +125,9 @@ class ImportPublishedText:
                 )
                 continue
             try:
-                chapters.append(self._chapter(request, chapter, approvals[0]))
+                chapters.append(
+                    self._chapter(request, revision, chapter, approvals[0])
+                )
             except NovelTranslatorError as error:
                 issues.append(ImportIssue(chapter, str(error)))
         return ImportPublishedResult(tuple(chapters), tuple(issues))
@@ -132,6 +156,7 @@ class ImportPublishedText:
     def _chapter(
         self,
         request: ImportPublishedInput,
+        revision: str | None,
         chapter: int,
         approval: EditorialApproval,
     ) -> PublishedChapter:
@@ -141,7 +166,7 @@ class ImportPublishedText:
         )
         if artifact.content_hash != approval.content_hash:
             raise IntegrityError("The approved artifact hash does not match.")
-        body = self._published(request, chapter)
+        body = self._published(request.novel, chapter, revision)
         if same_text(body, artifact.content):
             return PublishedChapter(
                 chapter,
@@ -161,7 +186,7 @@ class ImportPublishedText:
         elif request.dry_run:
             outcome = ImportOutcome.WOULD_IMPORT
         else:
-            self._create(request, run_id, artifact, body, revision_id)
+            self._create(revision, run_id, artifact, body, revision_id)
             self._approve(run_id, revision_id)
             outcome = ImportOutcome.IMPORTED
         diff = _diff(artifact.content, body)
@@ -169,26 +194,26 @@ class ImportPublishedText:
             chapter, run_id, outcome, revision_id, diff, artifact.content_hash
         )
 
-    def _published(self, request: ImportPublishedInput, chapter: int) -> str:
-        path = self._registry.export_destination(
-            request.novel, chapter, request.site_root
-        )
-        if not path.is_file():
-            raise IntegrityError(f"Not published at {path}.")
-        text = path.read_text(encoding="utf-8")
+    def _published(
+        self, novel: str, chapter: int, revision: str | None
+    ) -> str:
+        text = self._source.read(novel, chapter, revision)
+        if text is None:
+            where = self._source.location(novel, chapter)
+            raise IntegrityError(f"Not published at {where}.")
         return published_body(text.replace("\r\n", "\n"))
 
     def _create(
         self,
-        request: ImportPublishedInput,
+        site_revision: str | None,
         run_id: str,
         artifact: EditorialArtifact,
         body: str,
         revision_id: str,
     ) -> None:
         note = "Imported from novels-site"
-        if request.site_commit:
-            note += f" at {request.site_commit[:12]}"
+        if site_revision:
+            note += f" at {site_revision[:12]}"
         create_revision_from_artifact(
             self._workspace,
             run_id,

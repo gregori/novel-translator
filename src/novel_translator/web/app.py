@@ -83,6 +83,10 @@ from novel_translator.infrastructure.jobs import (
     SqlAlchemyTranslationJobRepository,
 )
 from novel_translator.infrastructure.kakuyomu import KakuyomuTableOfContents
+from novel_translator.infrastructure.published_sources import (
+    CheckoutPublishedSource,
+    GitHubPublishedSource,
+)
 from novel_translator.infrastructure.working_copies import (
     SqlAlchemyWorkingCopyRepository,
 )
@@ -129,6 +133,24 @@ def _publish_export(
         return None
     publisher = GitHubSitePublisher(github_token)
     return PublishExport(workspace, registry, publisher)
+
+
+def _import_published(
+    registry: NovelRegistry,
+    workspace: Workspace,
+    site_root: Path | None,
+    github_token: str | None,
+) -> ImportPublishedText | None:
+    """Compare with the checkout when present, else with GitHub, else off."""
+    if site_root is not None:
+        source = CheckoutPublishedSource(registry, site_root)
+    elif github_token is not None:
+        source = GitHubPublishedSource(
+            registry, GitHubSitePublisher(github_token)
+        )
+    else:
+        return None
+    return ImportPublishedText(registry, workspace, source)
 
 
 def asset_version() -> str:
@@ -245,6 +267,7 @@ def create_app(
     list_episodes = ListKakuyomuEpisodes(
         registry, KakuyomuTableOfContents(), list_chapters, job_store
     )
+    checkout = Path(site_root).resolve() if site_root is not None else None
     services = Services(
         registry=registry,
         list_dashboard=ListDashboard(registry, workspace, working_copies),
@@ -284,8 +307,10 @@ def create_app(
         ),
         review_checks=ReviewChecks(registry, workspace),
         dismiss_finding=DismissFinding(workspace),
-        import_published=ImportPublishedText(registry, workspace),
-        site_root=Path(site_root).resolve() if site_root is not None else None,
+        import_published=_import_published(
+            registry, workspace, checkout, github_token
+        ),
+        site_root=checkout,
     )
     app = FastAPI(
         title="Novel Translator",

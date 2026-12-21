@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
@@ -14,7 +13,6 @@ from novel_translator.application.published_import import (
 )
 from novel_translator.application.working_copy import GetWorkingCopyInput
 from novel_translator.domain.errors import NovelTranslatorError
-from novel_translator.infrastructure.site_checkout import site_commit
 from novel_translator.web.routes.support import (
     chapter_urls,
     parse_choice,
@@ -27,27 +25,16 @@ from novel_translator.web.viewmodels import diff_html
 router = APIRouter()
 
 
-def _site_root(services: Services) -> Path:
-    if services.site_root is None:
-        raise NovelTranslatorError(
-            "No site checkout is configured on this host, "
-            "so the published text cannot be compared."
-        )
-    return services.site_root
-
-
 def _compare(
     services: Services, novel: str, chapter: int, *, dry_run: bool
 ) -> ImportPublishedResult:
-    root = _site_root(services)
-    return services.import_published.execute(
-        ImportPublishedInput(
-            novel,
-            root,
-            chapter,
-            dry_run,
-            None if dry_run else site_commit(root),
+    if services.import_published is None:
+        raise NovelTranslatorError(
+            "No site checkout or GitHub token is configured on this host, "
+            "so the published text cannot be compared."
         )
+    return services.import_published.execute(
+        ImportPublishedInput(novel, chapter, dry_run)
     )
 
 

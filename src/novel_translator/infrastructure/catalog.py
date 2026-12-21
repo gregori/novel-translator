@@ -233,7 +233,7 @@ class NovelRegistry:
         self, novel_id: str, chapter: int, site_root: Path | None
     ) -> Path:
         """Resolve the destination inside an explicit site checkout."""
-        novel = self.novel(novel_id)
+        self.novel(novel_id)
         if site_root is None:
             raise ValidationError(
                 "Provide the novels-site checkout root (--site-root)."
@@ -243,8 +243,13 @@ class NovelRegistry:
             raise ValidationError(
                 f"The novels-site checkout root is not a directory: {root}."
             )
-        filename = novel.export.filename_template.format(chapter=chapter)
-        return root / novel.export.directory / filename
+        return root / self.site_path(novel_id, chapter)
+
+    def site_path(self, novel_id: str, chapter: int) -> str:
+        """Return the chapter path relative to the novels-site root."""
+        export = self.novel(novel_id).export
+        filename = export.filename_template.format(chapter=chapter)
+        return f"{export.directory.as_posix()}/{filename}"
 
     def reload(self) -> NovelRegistry:
         """Refresh this registry when the file moved since it last saw it."""

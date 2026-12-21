@@ -189,6 +189,10 @@ Python code **must** pass the quality gates listed in
 - After an action succeeds, a re-run comparison reports the settled state
   (`unchanged`), not the action's outcome: drive follow-up notices from
   persisted facts such as hashes, never from the transient outcome.
+- Remote reads that must agree with a recorded provenance resolve the
+  commit once and read every file at that sha, never by branch name.
+- Annotate `@contextmanager` generators as `Generator[T]`; typeshed marks
+  the `Iterator[T]` form deprecated and pyright fails on it.
 
 ## Self-learning
 

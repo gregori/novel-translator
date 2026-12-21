@@ -125,10 +125,7 @@ class PublishExport:
                 "The selected artifact hash has not been approved."
             )
         export_config = self._registry.novel(request.novel).export
-        repo_path = (
-            f"{export_config.directory.as_posix()}/"
-            f"{export_config.filename_template.format(chapter=request.chapter)}"
-        )
+        repo_path = self._registry.site_path(request.novel, request.chapter)
         existing = self._publisher.read(
             repository=export_config.repository, path=repo_path
         )

@@ -160,7 +160,7 @@ Quando o hash de `draft.md` divergir de `draft.sha256`, o conteúdo gerado origi
 
 ## Texto publicado de volta
 
-Edições feitas direto no novels-site depois da aprovação voltam como revisão aprovada do run:
+Edições feitas direto no novels-site depois da aprovação voltam como revisão aprovada do run. A fonte é o checkout local (`--site-root`) ou, sem ele, o branch padrão no GitHub com `NOVEL_TRANSLATOR_GITHUB_TOKEN`:
 
 ```bash
 novel-translator site import gariben --site-root ../novels-site --dry-run
@@ -168,7 +168,7 @@ novel-translator site import gariben --site-root ../novels-site --dry-run
 
 Sem `--dry-run`, cada capítulo cujo texto publicado difere do artefato aprovado vira uma revisão filha dele, já aprovada. Repetir não cria nada; o checkout do site não é alterado.
 
-Na web, com `NOVEL_TRANSLATOR_SITE_ROOT` definido, a página do capítulo mostra o diff entre o artefato aprovado e o texto publicado, com o botão "Import as revision".
+Na web, com checkout do site ou token do GitHub configurado, a página do capítulo mostra o diff entre o artefato aprovado e o texto publicado, com o botão "Import as revision".
 
 ## Verificações automáticas
 

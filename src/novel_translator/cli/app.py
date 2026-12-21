@@ -75,6 +75,7 @@ from novel_translator.application.publish import (
 from novel_translator.application.published_import import (
     ImportPublishedInput,
     ImportPublishedText,
+    PublishedSource,
 )
 from novel_translator.application.review import (
     CreateRevision,
@@ -105,7 +106,7 @@ from novel_translator.domain.errors import (
 )
 from novel_translator.domain.models import ArtifactKind, ChapterIdentity
 from novel_translator.domain.review_checks import Finding
-from novel_translator.infrastructure.catalog import load_catalog
+from novel_translator.infrastructure.catalog import NovelRegistry, load_catalog
 from novel_translator.infrastructure.database import Database
 from novel_translator.infrastructure.export import FilesystemArtifactWriter
 from novel_translator.infrastructure.github import GitHubSitePublisher
@@ -117,7 +118,10 @@ from novel_translator.infrastructure.providers import (
     OpenCodeGoConfig,
     resolve_provider,
 )
-from novel_translator.infrastructure.site_checkout import site_commit
+from novel_translator.infrastructure.published_sources import (
+    CheckoutPublishedSource,
+    GitHubPublishedSource,
+)
 from novel_translator.infrastructure.source import (
     load_bible,
     read_revision_input,
@@ -930,6 +934,24 @@ site_app = typer.Typer(no_args_is_help=True)
 app.add_typer(site_app, name="site")
 
 
+def _published_source(
+    registry: NovelRegistry, site_root: Path | None, github_token: str | None
+) -> PublishedSource:
+    """Prefer the local checkout; fall back to the default branch on GitHub."""
+    if site_root is not None:
+        return CheckoutPublishedSource(registry, site_root)
+    if github_token:
+        return GitHubPublishedSource(
+            registry, GitHubSitePublisher(github_token)
+        )
+    fail(
+        ValidationError(
+            "Provide the novels-site checkout (--site-root) "
+            "or NOVEL_TRANSLATOR_GITHUB_TOKEN."
+        )
+    )
+
+
 @site_app.command("import")
 def site_import_command(
     novel: str = typer.Argument(...),
@@ -938,22 +960,23 @@ def site_import_command(
     site_root: Path | None = typer.Option(
         None, "--site-root", envvar="NOVEL_TRANSLATOR_SITE_ROOT"
     ),
+    github_token: str | None = typer.Option(
+        None, "--github-token", envvar="NOVEL_TRANSLATOR_GITHUB_TOKEN"
+    ),
     config: Path = typer.Option(Path("novels.yaml")),
     workspace: Path = typer.Option(Path(".novel-translator")),
 ) -> None:
-    """Import published chapters that differ from their approved artifact."""
-    if site_root is None:
-        fail(
-            ValidationError("Provide the novels-site checkout (--site-root).")
-        )
+    """Import published chapters that differ from their approved artifact.
+
+    Reads the local checkout when --site-root is given, else the default
+    branch on GitHub.
+    """
     try:
+        registry = load_catalog(config)
+        source = _published_source(registry, site_root, github_token)
         result = ImportPublishedText(
-            load_catalog(config), Workspace(workspace)
-        ).execute(
-            ImportPublishedInput(
-                novel, site_root, chapter, dry_run, site_commit(site_root)
-            )
-        )
+            registry, Workspace(workspace), source
+        ).execute(ImportPublishedInput(novel, chapter, dry_run))
     except NovelTranslatorError as error:
         fail(error)
     for item in result.chapters:

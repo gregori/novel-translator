@@ -176,6 +176,16 @@
       });
     });
 
+    /* A refresh reads the saved copy, so flush pending edits first. */
+    document.addEventListener("htmx:confirm", function (event) {
+      if (!event.target.matches("[data-save-first]")) return;
+      event.preventDefault();
+      clearTimeout(timer);
+      Promise.resolve(save()).then(function (saved) {
+        if (saved) event.detail.issueRequest(true);
+      });
+    });
+
     scope.addEventListener("submit", function (event) {
       var target = event.target.closest("form[data-resolve-role]");
       if (!target) return;

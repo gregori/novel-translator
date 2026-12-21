@@ -8,16 +8,16 @@
     <span class="muted">checks v{{ result.checks_version }} ·
       {{ result.findings|length }} findings
       {% if result.dismissed %}· {{ result.dismissed }} dismissed{% endif %}
-      · on the {{ "working copy (saved)" if editable else "generated draft" }}</span>
+      · on the {{ version_label }}</span>
     <button class="btn-quiet secondary" type="button"
-            hx-get="{{ urls.findings_url }}" hx-target="#findings-panel"
-            hx-swap="outerHTML">Refresh</button>
+            hx-get="{{ urls.findings_url }}" hx-include="#findings-version"
+            hx-target="#findings-panel" hx-swap="outerHTML">Refresh</button>
   </div>
   {% if not result.findings %}
   <div class="empty">No findings.</div>
   {% else %}
   {% if not editable %}
-  <p class="hint">Start a working copy to apply suggestions.</p>
+  <p class="hint">Suggestions apply only to the working copy.</p>
   {% endif %}
   <ul class="listing card">
     {% for finding in result.findings %}
@@ -43,6 +43,7 @@
         <button type="button" class="btn-quiet" data-apply-finding>Apply</button>
         {% endif %}
         <form class="inline" hx-post="{{ urls.dismiss_url }}"
+              hx-include="#findings-version"
               hx-target="#findings-panel" hx-swap="outerHTML">
           <input type="hidden" name="run_choice" value="{{ run_choice or '' }}">
           <input type="hidden" name="rule" value="{{ finding.rule }}">

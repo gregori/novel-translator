@@ -96,7 +96,16 @@
       return false;
     }
 
+    /* One save at a time: a second request with the same version
+       would be rejected as a conflict. */
+    var inflight = Promise.resolve(true);
+
     function save() {
+      inflight = inflight.then(saveNow, saveNow);
+      return inflight;
+    }
+
+    function saveNow() {
       if (!editor || !versionInput || blockedMessage) {
         return Promise.resolve(false);
       }

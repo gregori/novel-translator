@@ -11,7 +11,11 @@ from novel_translator.application.review_checks import (
     DismissFindingInput,
     ReviewChecksInput,
 )
-from novel_translator.application.working_copy import GetWorkingCopyInput
+from novel_translator.application.review_versions import (
+    DRAFT,
+    WORKING,
+    ReviewVersionInput,
+)
 from novel_translator.domain.errors import NovelTranslatorError
 from novel_translator.domain.review_checks import finding_target
 from novel_translator.web.routes.support import (
@@ -25,18 +29,32 @@ from novel_translator.web.services import Services
 router = APIRouter()
 
 
+def _version_label(key: str) -> str:
+    if key == WORKING:
+        return "working copy (saved)"
+    if key == DRAFT:
+        return "generated draft"
+    return f"revision {key}"
+
+
 def _panel(
-    request: Request, novel: str, chapter: int, run_choice: int | None
+    request: Request,
+    novel: str,
+    chapter: int,
+    run_choice: int | None,
+    version: str | None,
 ) -> HTMLResponse:
-    """Check the working copy, or the draft without one, and render."""
+    """Check the selected version, the newest by default, and render."""
     services: Services = request.app.state.services
     templates = request.app.state.templates
     urls = chapter_urls(novel, chapter, run_choice)
     try:
         run_id = run_id_for(services, novel, chapter, run_choice)
-        copy = services.get_working_copy.execute(GetWorkingCopyInput(run_id))
+        selected = services.read_review_version.execute(
+            ReviewVersionInput(run_id, version or None)
+        )
         result = services.review_checks.execute(
-            ReviewChecksInput(run_id, copy.content if copy else None)
+            ReviewChecksInput(run_id, selected.content)
         )
     except NovelTranslatorError as error:
         return templates.TemplateResponse(
@@ -49,7 +67,8 @@ def _panel(
         "partials/findings.html",
         {
             "result": result,
-            "editable": copy is not None,
+            "editable": selected.key == WORKING,
+            "version_label": _version_label(selected.key),
             "targets": [finding_target(f) for f in result.findings],
             "urls": urls,
             "run_choice": run_choice,
@@ -63,11 +82,15 @@ def _panel(
     name="findings",
 )
 def findings_panel(
-    request: Request, novel: str, chapter: int, run_choice: int | None = None
+    request: Request,
+    novel: str,
+    chapter: int,
+    run_choice: int | None = None,
+    version: str | None = None,
 ) -> HTMLResponse:
-    """Render the reviewer findings for the chapter's editable text."""
+    """Render the reviewer findings for one version of the chapter."""
     require_novel(request.app.state.services, novel)
-    return _panel(request, novel, chapter, run_choice)
+    return _panel(request, novel, chapter, run_choice, version)
 
 
 @router.post(
@@ -82,6 +105,7 @@ def dismiss_finding(
     rule: Annotated[str, Form()],
     target: Annotated[str, Form()],
     run_choice: Annotated[str | None, Form()] = None,
+    version: Annotated[str | None, Form()] = None,
 ) -> HTMLResponse:
     """Hide one finding for this run and render the refreshed panel."""
     services: Services = request.app.state.services
@@ -89,4 +113,4 @@ def dismiss_finding(
     choice = parse_choice(run_choice)
     run_id = run_id_for(services, novel, chapter, choice)
     services.dismiss_finding.execute(DismissFindingInput(run_id, rule, target))
-    return _panel(request, novel, chapter, choice)
+    return _panel(request, novel, chapter, choice, version)

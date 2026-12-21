@@ -48,6 +48,7 @@ from novel_translator.application.review_checks import (
     ReviewChecks,
 )
 from novel_translator.application.review_evaluation import EvaluateReviewChecks
+from novel_translator.application.review_versions import ReadReviewVersion
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -83,6 +84,7 @@ class Services:
     import_run_bundle: ImportRunBundle
     register_novel: RegisterNovel
     get_working_copy: GetWorkingCopy
+    read_review_version: ReadReviewVersion
     start_working_copy: StartWorkingCopy
     save_working_copy: SaveWorkingCopy
     discard_working_copy: DiscardWorkingCopy

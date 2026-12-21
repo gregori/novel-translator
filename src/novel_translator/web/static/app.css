@@ -385,6 +385,13 @@ form.inline {
   margin: 0.9rem 0;
 }
 
+.version-select {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--ink-soft);
+}
+
 .search-form {
   display: flex;
   gap: 0.5rem;

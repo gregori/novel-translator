@@ -204,6 +204,9 @@ Python code **must** pass the quality gates listed in
 - A control that reads the server copy of a working copy (preview, diff)
   must flush the debounced autosave first: hold its htmx request in
   `htmx:confirm` and `issueRequest` only after the save succeeds.
+- Serialize client saves: two flushes in flight carry the same `version`,
+  so the second is rejected as a false `409`. Chain each save on the
+  previous one; the chained save then finds nothing left to send.
 
 ## Self-learning
 

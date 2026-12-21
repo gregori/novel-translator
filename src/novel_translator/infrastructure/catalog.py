@@ -413,10 +413,20 @@ def load_catalog(path: Path) -> NovelRegistry:
     return NovelRegistry(resolved, config, observed)
 
 
+SEEDED_DIRECTORIES = ("config", "novel-sources")
+
+
 def ensure_catalog_seeded(seed: Path, target: Path) -> Path:
-    """Copy the baked-in catalog to the volume exactly once."""
+    """Copy the baked-in catalog and its files to the volume.
+
+    The catalog is copied exactly once. Files under the directories its
+    relative paths point to (bibles, sources) are copied when missing, so
+    a fresh or restored volume resolves them; volume copies always win.
+    """
     resolved = target if target.is_absolute() else Path.cwd() / target
     resolved = resolved.resolve()
+    for name in SEEDED_DIRECTORIES:
+        _seed_tree(seed.resolve().parent / name, resolved.parent / name)
     if resolved.exists():
         return resolved
     resolved.parent.mkdir(parents=True, exist_ok=True)
@@ -430,3 +440,23 @@ def ensure_catalog_seeded(seed: Path, target: Path) -> Path:
     except FileExistsError:
         return resolved
     return resolved
+
+
+def _seed_tree(source: Path, target: Path) -> None:
+    if not source.is_dir() or source == target:
+        return
+    for path in source.rglob("*"):
+        if not path.is_file():
+            continue
+        copy = target / path.relative_to(source)
+        if copy.exists():
+            continue
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            dir=copy.parent, delete=False
+        ) as handle:
+            handle.write(path.read_bytes())
+        staged = Path(handle.name)
+        with suppress(FileExistsError):
+            os.link(staged, copy)
+        staged.unlink()

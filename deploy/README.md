@@ -14,7 +14,8 @@ revisão no mesmo nó k3s que já roda o dojo-full. Segue o padrão do
   banco, com sessões curtas e reserva atômica de jobs.
 - 1 `PVC` `local-path` de 5Gi montado em `/data` (runs, editorial,
   `working-copies.sqlite`). Configuração (`novels.yaml`, `config/`,
-  `novel-sources/`) vai assada na imagem; estado mutável fica no PVC.
+  `novel-sources/`) vai assada na imagem só como semente: a cópia
+  usada é a do PVC, e os caminhos do catálogo resolvem em `/data`.
 - Sem `NOVEL_TRANSLATOR_SITE_ROOT` no cluster: a exportação direta em
   checkout fica desabilitada (o botão retorna 400 orientando).
   A publicação é o card `Publish` da página do capítulo: abre um pull
@@ -27,8 +28,11 @@ revisão no mesmo nó k3s que já roda o dojo-full. Segue o padrão do
   polling HTMX. Novels novas nascem em `/novels/new` (ou
   `novel register` na CLI): bible em `config/`, sources em
   `novel-sources/`, entrada anexada ao `novels.yaml` no volume.
-  Como o PVC é a cópia autoritativa, semear o catálogo acontece
-  sozinho no primeiro boot (cópia de `/app/novels.yaml`).
+  Como o PVC é a cópia autoritativa, cada boot semeia o que falta:
+  `/app/novels.yaml` uma única vez, e os arquivos ausentes de
+  `/app/config/` e `/app/novel-sources/`. Nada no volume é
+  sobrescrito; para mudar uma bible em produção, edite a cópia em
+  `/data/config/`.
 ## Proteção de acesso
 
 Sem basicAuth do Traefik: a sala tem login próprio, de senha única,

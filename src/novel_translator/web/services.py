@@ -47,6 +47,7 @@ from novel_translator.application.review_checks import (
     DismissFinding,
     ReviewChecks,
 )
+from novel_translator.application.review_evaluation import EvaluateReviewChecks
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -70,6 +71,7 @@ class Services:
     read_chapter_for_review: ReadChapterForReview
     list_revisions: ListRevisions
     novel_metrics: NovelMetrics
+    evaluate_review: EvaluateReviewChecks
     get_diff: GetDiff
     approve_artifact: ApproveArtifact
     revoke_approval: RevokeApproval

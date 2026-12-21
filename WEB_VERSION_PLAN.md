@@ -1112,7 +1112,9 @@ Com a avaliação de produção em mãos:
    edições, 39 cobertas e 6 não cobertas (negrito do título no 29, "IN" →
    "in" e "which" → "that" no 32, reticências e "that" → "your" no 33).
 2. Seção "Reviewer evaluation" na página de métricas, verificada no celular;
-   deploy no k3s e tempo de resposta medido lá.
+   deploy no k3s e tempo de resposta medido lá. Implementado e verificado
+   localmente (mobile sem rolagem horizontal; mesmos números da CLI;
+   ~0,7 s para 4 runs avaliáveis e 4 com issue); falta o deploy.
 3. Avaliação de produção registrada, classificação das edições não cobertas e
    a decisão sobre o revisor por LLM escrita nesta fase.
 

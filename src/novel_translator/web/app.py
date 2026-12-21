@@ -57,6 +57,7 @@ from novel_translator.application.review_checks import (
     ReviewChecks,
 )
 from novel_translator.application.review_evaluation import EvaluateReviewChecks
+from novel_translator.application.review_versions import ReadReviewVersion
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -291,6 +292,7 @@ def create_app(
         import_run_bundle=ImportRunBundle(workspace, registry),
         register_novel=RegisterNovel(registry),
         get_working_copy=GetWorkingCopy(working_copies),
+        read_review_version=ReadReviewVersion(workspace, working_copies),
         start_working_copy=StartWorkingCopy(workspace, working_copies),
         save_working_copy=SaveWorkingCopy(working_copies),
         discard_working_copy=DiscardWorkingCopy(working_copies),

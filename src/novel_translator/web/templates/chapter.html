@@ -50,13 +50,23 @@
 
 <div id="panel-preview" role="tabpanel" aria-labelledby="tab-preview" hidden>
   {% if view.preview %}
-  <div class="card reading" id="preview-target">{{ view.preview|markdown|safe }}</div>
   <div class="toolbar">
+    <label class="version-select">Version
+      <select id="preview-version" name="version" data-save-first
+              hx-get="{{ view.urls.preview_url }}"
+              hx-target="#preview-target" hx-swap="innerHTML">
+        {% for key, label in view.versions %}
+        <option value="{{ key }}"{% if key == view.version %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
     <button class="btn-quiet secondary" data-save-first
             hx-get="{{ view.urls.preview_url }}"
+            hx-include="#preview-version"
             hx-target="#preview-target"
             hx-swap="innerHTML">Refresh preview</button>
   </div>
+  <div class="card reading" id="preview-target">{{ view.preview|markdown|safe }}</div>
   {% else %}
   <div class="empty">
     Nothing to preview yet.
@@ -68,7 +78,19 @@
 
 {% if has_draft %}
 <h2>Reviewer findings</h2>
+<div class="toolbar">
+  <label class="version-select">Version
+    <select id="findings-version" name="version" data-save-first
+            hx-get="{{ view.urls.findings_url }}"
+            hx-target="#findings-panel" hx-swap="outerHTML">
+      {% for key, label in view.versions %}
+      <option value="{{ key }}"{% if key == view.version %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+</div>
 <div id="findings-panel" hx-get="{{ view.urls.findings_url }}"
+     hx-include="#findings-version"
      hx-trigger="load" hx-swap="outerHTML">
   <p class="muted">Checking…</p>
 </div>

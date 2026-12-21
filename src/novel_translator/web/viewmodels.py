@@ -15,6 +15,7 @@ from markdown_it import MarkdownIt
 
 from novel_translator.application.catalog import ChapterSummary
 from novel_translator.application.inspect import ReviewRevision
+from novel_translator.application.review_versions import DRAFT, WORKING
 from novel_translator.domain.models import ChapterState
 
 _MD = MarkdownIt("commonmark", {"html": False})
@@ -279,3 +280,25 @@ def revision_views(
         )
         for revision in revisions
     )
+
+
+def version_choices(
+    has_working_copy: bool,
+    revisions: Sequence[RevisionView],
+    has_draft: bool,
+) -> tuple[tuple[str, str], ...]:
+    """List selectable versions, newest first, as (key, label) pairs."""
+    choices: list[tuple[str, str]] = []
+    if has_working_copy:
+        choices.append((WORKING, "Working copy"))
+    for revision in reversed(revisions):
+        label = f"Revision {revision.ordinal}"
+        choices.append(
+            (
+                str(revision.ordinal),
+                f"{label} (approved)" if revision.approved else label,
+            )
+        )
+    if has_draft:
+        choices.append((DRAFT, "Generated draft"))
+    return tuple(choices)

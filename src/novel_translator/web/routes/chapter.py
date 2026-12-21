@@ -13,6 +13,10 @@ from novel_translator.application.catalog import ChapterSummary
 from novel_translator.application.export import ExportHistoryInput
 from novel_translator.application.inspect import ReadChapterForReviewInput
 from novel_translator.application.review import GetDiffInput
+from novel_translator.application.review_versions import (
+    ReviewVersionInput,
+    newest_version,
+)
 from novel_translator.application.working_copy import GetWorkingCopyDiffInput
 from novel_translator.domain.errors import IntegrityError, NovelTranslatorError
 from novel_translator.domain.models import ExportEvent, WorkingCopy
@@ -32,6 +36,7 @@ from novel_translator.web.viewmodels import (
     render_markdown,
     revision_views,
     state_label,
+    version_choices,
 )
 
 router = APIRouter()
@@ -61,6 +66,8 @@ class ChapterView:
     source: str | None
     draft: str | None
     preview: str | None
+    versions: tuple[tuple[str, str], ...]
+    version: str
     working_copy: WorkingCopy | None
     revisions: tuple[RevisionView, ...]
     technical: tuple[tuple[str, str], ...]
@@ -214,6 +221,14 @@ def chapter_page(
         source=result.source,
         draft=result.draft,
         preview=result.reviewable,
+        versions=version_choices(
+            result.working_copy is not None,
+            revisions,
+            result.draft is not None,
+        ),
+        version=newest_version(
+            result.working_copy is not None, len(revisions)
+        ),
         working_copy=result.working_copy,
         revisions=revisions,
         technical=technical_rows(
@@ -282,28 +297,31 @@ def working_copy_diff(
     name="working-copy-preview",
 )
 def working_copy_preview(
-    request: Request, novel: str, chapter: int, run_choice: int | None = None
+    request: Request,
+    novel: str,
+    chapter: int,
+    run_choice: int | None = None,
+    version: str | None = None,
 ) -> HTMLResponse:
-    """Render the reviewable content as safe Markdown HTML."""
+    """Render one version, the newest by default, as safe Markdown HTML."""
     services: Services = request.app.state.services
     templates = request.app.state.templates
     require_novel(services, novel)
-    result = services.read_chapter_for_review.execute(
-        ReadChapterForReviewInput(
-            novel=novel, chapter=chapter, run_choice=run_choice
+    try:
+        run_id = run_id_for(services, novel, chapter, run_choice)
+        selected = services.read_review_version.execute(
+            ReviewVersionInput(run_id, version or None)
         )
-    )
-    content = result.reviewable
-    if content is None:
+    except NovelTranslatorError as error:
         return templates.TemplateResponse(
             request,
             "partials/notice.html",
-            {"message": "Nothing to preview yet.", "kind": "muted"},
+            {"message": str(error), "kind": "muted"},
         )
     return templates.TemplateResponse(
         request,
         "partials/preview.html",
-        {"preview": render_markdown(content)},
+        {"preview": render_markdown(selected.content)},
     )
 
 

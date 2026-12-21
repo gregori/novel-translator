@@ -1,4 +1,5 @@
-# Bible baseada nos capítulos 01–26 publicados em novels-site.
+# Bible baseada nos capítulos 01–26 publicados em novels-site; revista com a
+# avaliação do revisor dos capítulos 27–44 (Fase 12).
 title: The Studious Boy and the Secret Account Girl
 source_language: ja
 target_language: en
@@ -37,20 +38,23 @@ terminology:
   図書館: library
   カラオケ: karaoke
   打ち上げ: celebration
+  義父: stepfather
 honorific_rules:
   - Preserve Japanese honorifics such as -san and -kun when they signal relationship or social distance.
   - Preserve family vocatives such as Nii-san unless English dialogue requires an explicit natural equivalent.
   - Preserve school terms like sensei, senpai and kouhai, unless the English dialogue requires an explicit natural equivalent.
+  - Render Matsurika's 義父 as "stepfather" even when the reading is お父さん or 父 ("your stepfather" when someone addresses her about him); render her mother as "mother" ("your mother"), not Okaa-san.
 naming_conventions:
   - "Keep Japanese names in surname-first order: Kariya Tsutomu and Tachibana Matsurika, Amakusa Shiro and so on. **Do not** use <firstname surname> order!"
   - Keep the anonymous account name as RIKA in all capitals; render its display name as RIKA@Secret Account when it heads a social-media post.
   - RIKA is Tachibana Matsurika's anonymous erotic-photo account. Tsutomu knows this identity and keeps it confidential; retain RIKA as the account pseudonym rather than replacing it with Matsurika.
+  - "Tachibana Matsurika is female (she/her); Kariya Tsutomu and Amakusa Shiro are male (he/him). Never use singular \"they\" for a named character whose gender is known."
   - Keep Gariben as Tsutomu's school nickname and Gariben Notebook as the name of his study notebook; the nickname is a pun on his given name, Tsutomu (勉 / ben).
 style_instructions:
   - Use natural contemporary English in past tense for a Japanese high-school romantic comedy.
   - Keep narration in close third person around Kariya Tsutomu and preserve his dry, judgmental, literal-minded inner voice, including his self-effacing conviction that he is ordinary rather than gifted.
   - Preserve clearly marked internal monologue and social-media posts as distinct text when present in the source.
-  - When it's clear that a sentence is an internal thought, style it in italic.
+  - When it's clear that a sentence is an internal thought, style it in italic using underscores (_like this_), never asterisks.
   - Preserve the contrast between Matsurika's polished public school-idol persona and her private, playful, direct, and occasionally vulnerable manner with Tsutomu. Do not flatten her dialogue into generic gyaru slang.
   - By chapter 26, Tsutomu and Matsurika have agreed to be friends. They study together openly after school, while her RIKA identity and their direct SNS exchanges remain private.
   - Translate sexual material accurately and neutrally; do not intensify, sanitize, or add detail.
@@ -58,4 +62,4 @@ style_instructions:
   - Use the metric/international system whenever measurements appear.
   - 'Use "chapter 1" for 第１課; when there is a "Part", separate it with a dash: "Chapter 1: Something - Part 1".'
   - Use bold text when writing the title of the chapter.
-version: chapters-01-26
+version: chapters-01-44

@@ -194,6 +194,14 @@ Python code **must** pass the quality gates listed in
 - Annotate `@contextmanager` generators as `Generator[T]`; typeshed marks
   the `Iterator[T]` form deprecated and pyright fails on it.
 
+### Phase 12 — Reviewer evaluation on the web
+
+- Judge a rule's precision only on chapters reviewed while its findings were
+  visible: production precision fell from 81% to 9% because chapters 35–44
+  were reviewed before the panel shipped, not because the rule got worse.
+- Local and production workspaces diverge (imports, runs, approvals); record
+  which one a number comes from.
+
 ## Self-learning
 
 - After each defect or review finding, extract the reusable invariant, add a

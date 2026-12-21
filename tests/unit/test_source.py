@@ -81,4 +81,5 @@ def test_gariben_translation_bible_loads() -> None:
         Path("config/gariben-kun-to-uraaka-san.translation-bible.yaml")
     )
 
-    assert bible.version == "chapters-01-26"
+    assert bible.version == "chapters-01-44"
+    assert bible.terminology["義父"] == "stepfather"

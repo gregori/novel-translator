@@ -1114,9 +1114,54 @@ Com a avaliação de produção em mãos:
 2. Seção "Reviewer evaluation" na página de métricas, verificada no celular;
    deploy no k3s e tempo de resposta medido lá. Implementado e verificado
    localmente (mobile sem rolagem horizontal; mesmos números da CLI;
-   ~0,7 s para 4 runs avaliáveis e 4 com issue); falta o deploy.
+   ~0,7 s para 4 runs avaliáveis e 4 com issue). Em produção desde o PR #42:
+   ~1,5 s para 14 runs no celular.
 3. Avaliação de produção registrada, classificação das edições não cobertas e
-   a decisão sobre o revisor por LLM escrita nesta fase.
+   a decisão sobre o revisor por LLM escrita nesta fase. Feito; ver abaixo.
+
+## Resultado da avaliação de produção (2026-12-20)
+
+`checks v2` no k3s: 14 runs aprovados avaliáveis (4 legados com falha de
+integridade do draft), 42 edições, cobertura 21%. Por regra: `italic-style`
+5/56 confirmados (9%), 9 edições cobertas; `name-order` 0/1.
+
+A precisão de `italic-style` caiu de 81% (local) para 9% por um motivo de
+processo, não de regra: os capítulos 27–33 foram publicados à mão, com o
+itálico convertido para `_` no site; os 35–44 saíram pela web, que até o PR
+#40 não tinha o painel de achados, e mantiveram `*` (só o 38 usa `_`). O
+site renderiza os dois. A convenção do itálico precisa ser decidida antes de
+a regra valer como sinal.
+
+Classificação manual das 33 edições não cobertas:
+
+| Categoria | Edições | Capítulos | Alcance |
+| --- | --- | --- | --- |
+| Itálico de pensamento interno ausente | 9 | 38, 44 | a bible já pede; decidir o que é pensamento exige leitura |
+| Nome e tratamento (`Otou-san`/`Okaa-san` → stepfather/mother; `he` → Tsutomu) | 9 | 41, 37 | 7 cobríveis com o termo 義父 na bible (`term-missing`); 2 de clareza |
+| Sentido (`they` → `she`, perspectiva) | 6 | 38, 41, 33 | fora de regras; 4 são o mesmo erro de gênero no 38 |
+| Nota do tradutor inserida | 4 | 36, 41 | acréscimo editorial, não erro do draft |
+| Estilo e naturalidade | 3 | 37 | fora de regras |
+| Pontuação e caixa | 2 | 33, 38 | parcial |
+
+## Decisão sobre o revisor por LLM
+
+Não priorizar agora. Das 33 edições, 11 (33%) estão fora do alcance de
+regras (sentido, estilo, clareza), concentradas em três capítulos, e 4 delas
+são um único erro de gênero que a bible pode prevenir no prompt. O restante
+se resolve na bible ou em convenção:
+
+1. bible: gênero dos personagens principais e o termo 義父 → stepfather, com
+   a regra de tratamento correspondente. Feito na versão `chapters-01-44`,
+   que também pede itálico com `_`. Vale só para traduções novas: cada run
+   guarda o snapshot da bible com que foi gerado. Em produção a bible é a
+   cópia do volume (`/data/config/`), atualizada à parte;
+2. convenção de itálico: decidido `_` (2026-12-20). A regra `italic-style`
+   continua; sua precisão só vale como sinal nos capítulos revisados com o
+   painel em uso, e a bible passa a pedir `_` para que o draft já saia na
+   convenção;
+3. reavaliar depois do próximo lote de capítulos revisados com o painel de
+   achados em uso. Se sentido e estilo continuarem acima de 25% das edições
+   não cobertas com a bible atualizada, a entrega 4 da Fase 10 é detalhada.
 
 ## Critérios de aceite
 

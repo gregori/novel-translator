@@ -11,10 +11,15 @@ _TOKEN = re.compile(r"\S+")
 
 @dataclass(frozen=True, slots=True)
 class Edit:
-    """A draft character range the reviewer changed; empty for insertions."""
+    """A draft character range the reviewer changed; empty for insertions.
+
+    `after` is the approved text that replaced the range, tokens joined by
+    single spaces; empty for deletions.
+    """
 
     start: int
     end: int
+    after: str = ""
 
 
 def edited_spans(draft: str, approved: str) -> tuple[Edit, ...]:
@@ -33,12 +38,12 @@ def edited_spans(draft: str, approved: str) -> tuple[Edit, ...]:
         None, [m.group() for m in old], new, autojunk=False
     )
     edits: list[Edit] = []
-    for tag, i1, i2, _, _ in matcher.get_opcodes():
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
             continue
         start = old[i1].start() if i1 < len(old) else len(draft)
         end = old[i2 - 1].end() if i2 > i1 else start
-        edits.append(Edit(start, end))
+        edits.append(Edit(start, end, " ".join(new[j1:j2])))
     return tuple(edits)
 
 

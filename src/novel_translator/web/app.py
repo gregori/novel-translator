@@ -56,6 +56,7 @@ from novel_translator.application.review_checks import (
     DismissFinding,
     ReviewChecks,
 )
+from novel_translator.application.review_evaluation import EvaluateReviewChecks
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -278,6 +279,7 @@ def create_app(
         ),
         list_revisions=ListRevisions(workspace),
         novel_metrics=NovelMetrics(registry, workspace),
+        evaluate_review=EvaluateReviewChecks(registry, workspace),
         get_diff=GetDiff(workspace),
         approve_artifact=ApproveArtifact(workspace),
         revoke_approval=RevokeApproval(workspace),

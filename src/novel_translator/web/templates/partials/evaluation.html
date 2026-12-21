@@ -1,0 +1,57 @@
+<div id="evaluation-panel" data-evaluation>
+  {% if unavailable %}
+  <div class="empty">Evaluation unavailable.
+    <div class="hint">{{ unavailable }}</div>
+  </div>
+  {% elif not result.runs %}
+  <div class="empty">No approved chapters to evaluate yet.</div>
+  {% else %}
+  <p class="muted">checks v{{ result.checks_version }} · {{ result.runs }} approved runs · {{ result.edits }} edits · coverage {{ result.coverage|percent }}</p>
+  {% if result.rules %}
+  <div class="table-scroll card">
+    <table class="metrics-table">
+      <thead>
+        <tr><th>Rule</th><th>Findings</th><th>Confirmed</th><th>Precision</th><th>Edits covered</th><th>Dismissed</th></tr>
+      </thead>
+      <tbody>
+        {% for rule in result.rules %}
+        <tr>
+          <td>{{ rule.rule }}</td>
+          <td class="num">{{ rule.findings }}</td>
+          <td class="num">{{ rule.confirmed }}</td>
+          <td class="num">{{ rule.precision|percent }}</td>
+          <td class="num">{{ rule.covered_edits }}</td>
+          <td class="num">{{ rule.dismissed }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">No findings on approved chapters.</div>
+  {% endif %}
+  <details class="card">
+    <summary>Uncovered edits ({{ result.uncovered|length }})</summary>
+    {% for chapter, edits in result.uncovered|groupby("chapter") %}
+    <h3><a class="chapter-link" href="/novels/{{ novel }}/chapters/{{ chapter }}">Chapter {{ chapter }}</a></h3>
+    <ul class="listing">
+      {% for edit in edits %}
+      <li class="finding-change evaluation-edit">{% if edit.before %}<del>{{ edit.before }}</del>{% else %}<span class="muted">inserted</span>{% endif %} → {% if edit.after %}<ins>{{ edit.after }}</ins>{% else %}<span class="muted">removed</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Every edit was pointed at by some finding.</p>
+    {% endfor %}
+  </details>
+  {% endif %}
+  {% if result and result.issues %}
+  <details class="tech">
+    <summary>Runs that could not be evaluated ({{ result.issues|length }})</summary>
+    <ul class="listing">
+      {% for issue in result.issues %}
+      <li class="row"><div class="grow code">{{ issue.run_id }}</div><span class="badge">{{ issue.reason }}</span></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>

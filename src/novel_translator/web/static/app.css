@@ -889,3 +889,7 @@ form.card select {
   color: var(--ok);
   text-decoration: none;
 }
+.evaluation-edit {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line-soft);
+}

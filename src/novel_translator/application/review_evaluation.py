@@ -1,7 +1,7 @@
 """Measure review-check precision and coverage against approved chapters."""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from novel_translator.application.approve import resolve_artifact
 from novel_translator.application.metrics import (
@@ -46,11 +46,22 @@ class RulePrecision:
     findings: int
     confirmed: int
     covered_edits: int
+    dismissed: int = 0
 
     @property
     def precision(self) -> float | None:
         """Confirmed findings over all findings, if any."""
         return self.confirmed / self.findings if self.findings else None
+
+
+@dataclass(frozen=True, slots=True)
+class UncoveredEdit:
+    """One human edit that no finding pointed at."""
+
+    chapter: int
+    run_id: str
+    before: str
+    after: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +74,7 @@ class ReviewEvaluationResult:
     covered_edits: int
     rules: tuple[RulePrecision, ...]
     issues: tuple[MetricsIssue, ...]
+    uncovered: tuple[UncoveredEdit, ...] = ()
 
     @property
     def coverage(self) -> float | None:
@@ -72,9 +84,11 @@ class ReviewEvaluationResult:
 
 @dataclass(slots=True)
 class _Tally:
-    findings: Counter[str]
-    confirmed: Counter[str]
-    covered: Counter[str]
+    findings: Counter[str] = field(default_factory=Counter[str])
+    confirmed: Counter[str] = field(default_factory=Counter[str])
+    covered: Counter[str] = field(default_factory=Counter[str])
+    dismissed: Counter[str] = field(default_factory=Counter[str])
+    uncovered: list[UncoveredEdit] = field(default_factory=list[UncoveredEdit])
     edits: int = 0
     covered_edits: int = 0
 
@@ -95,7 +109,7 @@ class EvaluateReviewChecks:
             self._workspace, self._registry.run_identities(novel)
         )
         candidates = all_substitutions(self._registry, self._workspace, novel)
-        tally = _Tally(Counter(), Counter(), Counter())
+        tally = _Tally()
         issues = list(measured.issues)
         runs = 0
         for result in measured.results:
@@ -115,8 +129,9 @@ class EvaluateReviewChecks:
                 tally.findings[rule],
                 tally.confirmed[rule],
                 tally.covered[rule],
+                tally.dismissed[rule],
             )
-            for rule in sorted(tally.findings)
+            for rule in sorted(tally.findings | tally.dismissed)
         )
         return ReviewEvaluationResult(
             CHECKS_VERSION,
@@ -125,6 +140,7 @@ class EvaluateReviewChecks:
             tally.covered_edits,
             rules,
             tuple(issues),
+            tuple(tally.uncovered),
         )
 
     def _replay(
@@ -140,6 +156,7 @@ class EvaluateReviewChecks:
         )
         if approved.content_hash != result.approved_hash:
             raise IntegrityError("Approved artifact integrity check failed.")
+        dismissed = self._workspace.review_decisions.dismissed(result.run_id)
         findings = run_checks(bible, source, draft, recurring)
         edits = edited_spans(draft, approved.content)
         for finding in findings:
@@ -151,3 +168,13 @@ class EvaluateReviewChecks:
             hits = {f.rule for f in findings if overlaps(f, edit)}
             tally.covered.update(hits)
             tally.covered_edits += bool(hits)
+            if not hits:
+                tally.uncovered.append(
+                    UncoveredEdit(
+                        result.identity.chapter,
+                        result.run_id,
+                        draft[edit.start : edit.end],
+                        edit.after,
+                    )
+                )
+        tally.dismissed.update(rule for rule, _ in dismissed)

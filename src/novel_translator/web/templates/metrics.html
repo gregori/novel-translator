@@ -64,6 +64,12 @@
 </div>
 {% endif %}
 
+<h2>Reviewer evaluation</h2>
+<div id="evaluation-panel" hx-get="/novels/{{ novel }}/metrics/evaluation"
+     hx-trigger="load" hx-swap="outerHTML">
+  <p class="muted">Replaying checks…</p>
+</div>
+
 {% if result.chapters %}
 <details class="tech">
   <summary>Technical details</summary>

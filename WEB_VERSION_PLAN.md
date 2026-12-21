@@ -1019,9 +1019,13 @@ padrão do repositório pelo GitHub.
    2. painel e importação na página do capítulo usando a fonte selecionada;
       deploy no k3s e verificação no celular. Código implementado e
       verificado localmente pelo GitHub (mobile; a nota da revisão importada
-      traz o commit do `main`); falta o deploy;
+      traz o commit do `main`). Em produção desde o PR #40 (2026-12-20):
+      painel conferido no celular, lendo pelo GitHub só com o token;
    3. importação dos capítulos 35–44 no k3s (painel ou `site import` dentro
       do pod), `review evaluate gariben` lá e registro dos números aqui.
+      Feito: os 10 capítulos estão iguais ao aprovado (nenhuma edição no PR
+      antes do merge), então nada foi importado e a avaliação no k3s não
+      ganha dados do site; o 34 aparece como "Not published".
 
 ## Critérios de aceite
 

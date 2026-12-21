@@ -162,6 +162,34 @@ def test_seed_copies_once_and_never_overwrites(tmp_path: Path) -> None:
     assert target.read_text(encoding="utf-8") == "novels: {}\n"
 
 
+def test_seed_copies_missing_catalog_files_without_overwriting(
+    tmp_path: Path,
+) -> None:
+    """Bibles and sources reach the volume once; volume edits survive."""
+    image = tmp_path / "app"
+    (image / "config").mkdir(parents=True)
+    (image / "novel-sources" / "demo").mkdir(parents=True)
+    (image / "novels.yaml").write_text(CATALOG_YAML, encoding="utf-8")
+    (image / "config" / "demo.yaml").write_text(
+        "image bible", encoding="utf-8"
+    )
+    (image / "novel-sources" / "demo" / "01.txt").write_text("source", "utf-8")
+    data = tmp_path / "data"
+    (data / "config").mkdir(parents=True)
+    (data / "novels.yaml").write_text("novels: {}\n", encoding="utf-8")
+    (data / "config" / "demo.yaml").write_text(
+        "volume bible", encoding="utf-8"
+    )
+
+    ensure_catalog_seeded(image / "novels.yaml", data / "novels.yaml")
+
+    assert (data / "novels.yaml").read_text(encoding="utf-8") == "novels: {}\n"
+    assert (data / "config" / "demo.yaml").read_text("utf-8") == "volume bible"
+    assert (data / "novel-sources" / "demo" / "01.txt").read_text("utf-8") == (
+        "source"
+    )
+
+
 def test_seed_without_seed_file_leaves_target_absent(tmp_path: Path) -> None:
     """A missing seed image never creates a catalog out of thin air."""
     target = tmp_path / "data" / "novels.yaml"

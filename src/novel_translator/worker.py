@@ -9,7 +9,6 @@ read by :func:`main`:
 - ``NOVEL_TRANSLATOR_DATABASE`` (default
   ``sqlite:///<workspace>/working-copies.sqlite``)
 - ``NOVEL_TRANSLATOR_BASE_URL`` (default ``http://localhost:8080``)
-- ``NOVEL_TRANSLATOR_MODEL`` (default ``default``)
 - ``NOVEL_TRANSLATOR_API_KEY`` (default empty)
 - ``NOVEL_TRANSLATOR_PROVIDER`` (default ``opencode-go``)
 - ``NOVEL_TRANSLATOR_REQUEST_TIMEOUT`` (default ``1200.0`` seconds)
@@ -88,7 +87,6 @@ class WorkerConfig:
     workspace_root: Path
     database_url: str
     base_url: str
-    model: str
     api_key: str
     provider: str = "opencode-go"
     request_timeout_seconds: float = 1200.0
@@ -399,7 +397,6 @@ def _load_config(workspace_default: str = ".novel-translator") -> WorkerConfig:
         workspace_root=workspace,
         database_url=database_url,
         base_url=_env("NOVEL_TRANSLATOR_BASE_URL", "http://localhost:8080"),
-        model=_env("NOVEL_TRANSLATOR_MODEL", "default"),
         api_key=_env("NOVEL_TRANSLATOR_API_KEY", ""),
         provider=_env("NOVEL_TRANSLATOR_PROVIDER", "opencode-go"),
         request_timeout_seconds=_env_float(

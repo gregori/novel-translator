@@ -74,12 +74,14 @@ Reusar os mesmos valores do dojo onde indicado:
 | `OCI_REGISTRY_PASSWORD` | mesmo do dojo |
 | `OCI_TENANCY_NAMESPACE` | mesmo do dojo |
 | `NOVEL_TRANSLATOR_BASE_URL` | endpoint do provider LLM (alcançável de dentro do cluster; `localhost` não serve) |
-| `NOVEL_TRANSLATOR_MODEL` | modelo configurado |
 | `NOVEL_TRANSLATOR_API_KEY` | chave do provider (só no servidor) |
 | `NOVEL_TRANSLATOR_AUTH_PASSWORD_HASH` | hash scrypt da senha (`hash_password`) |
 | `NOVEL_TRANSLATOR_SESSION_SECRET` | 32+ chars aleatórios (ex. `secrets.token_hex(32)`) |
 | `NOVEL_TRANSLATOR_GITHUB_TOKEN` | token fino no `gregori/novels-site` (Contents:write, Pull requests:write) |
 | `INGRESS_HOST` | ex. `novels.gregori.eti.br` (apontar o DNS ao nó) |
+
+O modelo não é secret: edite-o em **Settings** na página da novel (gravado
+no `/data/novels.yaml`).
 
 ## Primeiro deploy
 

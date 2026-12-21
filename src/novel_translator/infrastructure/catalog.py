@@ -11,6 +11,7 @@ from typing import Any, cast
 import yaml
 from filelock import FileLock
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import ValidationError as SchemaError
 
 from novel_translator.domain.errors import ValidationError
 from novel_translator.infrastructure.source import load_bible
@@ -348,45 +349,11 @@ class NovelRegistry:
                         )
                     target.write_text(content, encoding="utf-8")
                     created.append(target)
-                raw_text = self.path.read_text(encoding="utf-8")
-                decoded: object = yaml.safe_load(raw_text)
-                if not isinstance(decoded, dict):
-                    raise ValidationError(
-                        "Invalid novel catalog: 'novels' map."
-                    )
-                raw = cast(dict[Any, Any], decoded)
-                if not isinstance(raw.get("novels"), dict):
-                    raise ValidationError(
-                        "Invalid novel catalog: 'novels' map."
-                    )
-                novels_map = cast(dict[str, Any], raw["novels"])
-                novels_map[normalized] = config.model_dump(mode="json")
-                content = yaml.safe_dump(
-                    raw, allow_unicode=True, sort_keys=True
+                raw = _read_raw_catalog(self.path)
+                cast(dict[str, Any], raw["novels"])[normalized] = (
+                    config.model_dump(mode="json")
                 )
-                parent = self.path.parent
-                parent.mkdir(parents=True, exist_ok=True)
-                descriptor: int | None = None
-                temporary: Path | None = None
-                try:
-                    descriptor, name = tempfile.mkstemp(
-                        dir=str(parent), prefix=".novels-", suffix=".yaml"
-                    )
-                    temporary = Path(name)
-                    with os.fdopen(
-                        descriptor, "w", encoding="utf-8"
-                    ) as handle:
-                        descriptor = None
-                        handle.write(content)
-                        handle.flush()
-                        os.fsync(handle.fileno())
-                    temporary.replace(self.path)
-                finally:
-                    if descriptor is not None:
-                        os.close(descriptor)
-                    if temporary is not None and temporary.exists():
-                        with suppress(OSError):
-                            temporary.unlink()
+                _write_catalog(self.path, raw)
             except Exception:
                 for path in reversed(created):
                     with suppress(OSError):
@@ -396,6 +363,82 @@ class NovelRegistry:
         object.__setattr__(self, "config", fresh.config)
         object.__setattr__(self, "observed_mtime_ns", fresh.observed_mtime_ns)
         return self
+
+    def update_settings(
+        self,
+        novel_id: str,
+        translation: TranslationConfig,
+        kakuyomu_episode_root: str | None,
+    ) -> NovelRegistry:
+        """Replace one novel's translation defaults and Kakuyomu root.
+
+        Args:
+            novel_id: Registered novel identity.
+            translation: New provider, model, and default volume.
+            kakuyomu_episode_root: Episodes root, or None to remove it.
+
+        Returns:
+            This registry, reloaded from the rewritten catalog.
+
+        Raises:
+            ValidationError: The novel is unknown or the result is invalid.
+        """
+        lock_path = self.path.with_suffix(self.path.suffix + ".lock")
+        with FileLock(str(lock_path)):
+            raw = _read_raw_catalog(self.path)
+            novels = cast(dict[str, Any], raw["novels"])
+            if novel_id not in novels:
+                raise ValidationError(f"Unknown novel: {novel_id}.")
+            entry = cast(dict[str, Any], novels[novel_id])
+            entry["translation"] = translation.model_dump(mode="json")
+            if kakuyomu_episode_root is None:
+                entry.pop("kakuyomu_episode_root", None)
+            else:
+                entry["kakuyomu_episode_root"] = kakuyomu_episode_root
+            try:
+                CatalogConfig.model_validate(raw)
+            except SchemaError as error:
+                messages = "; ".join(
+                    str(item["msg"]).removeprefix("Value error, ")
+                    for item in error.errors()
+                )
+                raise ValidationError(
+                    f"Invalid novel settings: {messages}."
+                ) from error
+            _write_catalog(self.path, raw)
+        fresh = load_catalog(self.path)
+        object.__setattr__(self, "config", fresh.config)
+        object.__setattr__(self, "observed_mtime_ns", fresh.observed_mtime_ns)
+        return self
+
+
+def _read_raw_catalog(path: Path) -> dict[str, Any]:
+    decoded: object = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(decoded, dict):
+        raise ValidationError("Invalid novel catalog: 'novels' map.")
+    raw = cast(dict[str, Any], decoded)
+    if not isinstance(raw.get("novels"), dict):
+        raise ValidationError("Invalid novel catalog: 'novels' map.")
+    return raw
+
+
+def _write_catalog(path: Path, raw: dict[str, Any]) -> None:
+    content = yaml.safe_dump(raw, allow_unicode=True, sort_keys=True)
+    parent = path.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    descriptor, name = tempfile.mkstemp(
+        dir=str(parent), prefix=".novels-", suffix=".yaml"
+    )
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        temporary.replace(path)
+    finally:
+        with suppress(OSError):
+            temporary.unlink(missing_ok=True)
 
 
 def load_catalog(path: Path) -> NovelRegistry:

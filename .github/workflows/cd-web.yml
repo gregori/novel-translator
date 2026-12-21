@@ -40,7 +40,6 @@ jobs:
       - name: Verify auth secrets
         run: |
           test -n "${{ secrets.NOVEL_TRANSLATOR_BASE_URL }}" || { echo "NOVEL_TRANSLATOR_BASE_URL is empty"; exit 1; }
-          test -n "${{ secrets.NOVEL_TRANSLATOR_MODEL }}" || { echo "NOVEL_TRANSLATOR_MODEL is empty"; exit 1; }
           test -n "${{ secrets.NOVEL_TRANSLATOR_API_KEY }}" || { echo "NOVEL_TRANSLATOR_API_KEY is empty"; exit 1; }
           test -n "${{ secrets.NOVEL_TRANSLATOR_AUTH_PASSWORD_HASH }}" || { echo "NOVEL_TRANSLATOR_AUTH_PASSWORD_HASH is empty"; exit 1; }
           test -n "${{ secrets.NOVEL_TRANSLATOR_SESSION_SECRET }}" || { echo "NOVEL_TRANSLATOR_SESSION_SECRET is empty"; exit 1; }
@@ -86,7 +85,6 @@ jobs:
             sudo k3s kubectl create namespace novel-translator --dry-run=client -o yaml | sudo k3s kubectl apply -f -
             sudo k3s kubectl create secret generic novel-translator-secrets -n novel-translator \
               --from-literal=base-url='${{ secrets.NOVEL_TRANSLATOR_BASE_URL }}' \
-              --from-literal=model='${{ secrets.NOVEL_TRANSLATOR_MODEL }}' \
               --from-literal=api-key='${{ secrets.NOVEL_TRANSLATOR_API_KEY }}' \
               --from-literal=auth-password-hash='${{ secrets.NOVEL_TRANSLATOR_AUTH_PASSWORD_HASH }}' \
               --from-literal=session-secret='${{ secrets.NOVEL_TRANSLATOR_SESSION_SECRET }}' \

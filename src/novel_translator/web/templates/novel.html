@@ -2,7 +2,13 @@
 {% block title %}{{ title }} — Novel Translator{% endblock %}
 {% block content %}
 <h1>{{ title }}</h1>
-<p class="subtitle">{{ total }} chapters · {{ novel }} · <a href="/novels/{{ novel }}/metrics">Editorial metrics</a>{% if kakuyomu %} · <a href="/novels/{{ novel }}/episodes">Kakuyomu episodes</a>{% endif %}</p>
+<p class="subtitle">{{ total }} chapters · {{ novel }} · <a href="/novels/{{ novel }}/metrics">Editorial metrics</a></p>
+{% if kakuyomu %}
+<div class="toolbar">
+  <a class="btn" href="/novels/{{ novel }}/episodes">Batch from Kakuyomu</a>
+  <span class="muted">Chapter index from Kakuyomu; queue up to 20 new chapters at once.</span>
+</div>
+{% endif %}
 
 <form class="search-form"
       hx-get="/novels/{{ novel }}"

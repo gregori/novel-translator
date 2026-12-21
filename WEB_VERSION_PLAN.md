@@ -1045,6 +1045,91 @@ padrão do repositório pelo GitHub.
 - importar edições de PRs ainda não mergeados;
 - importar em lote pela web (o lote fica na CLI, inclusive dentro do pod).
 
+# Fase 12 — Avaliação do revisor na web
+
+## Motivação
+
+A entrega 4 da Fase 10 (revisor por LLM) só se justifica se a avaliação
+mostrar lacunas que as regras não cobrem. Hoje `review evaluate` roda só na
+CLI, sobre o workspace local: 4 runs avaliáveis, cobertura de 87%. Os
+capítulos 35–44 existem só no volume do k3s, e ao menos 36, 37, 41 e 44 foram
+aprovados como revisão, com edição humana. Além disso a avaliação devolve só
+contagens: não mostra quais edições nenhum achado apontou, que é exatamente o
+que decide se um revisor por LLM ajudaria.
+
+## Princípios
+
+- A avaliação continua uma projeção derivada: reprocessa os runs aprovados,
+  verifica hashes e não escreve nada no workspace (Fase 7).
+- Mesma implementação na CLI e na web: o caso de uso `EvaluateReviewChecks`
+  ganha os dados novos, e as duas interfaces só apresentam.
+- Calcular sob demanda; cache somente se a lentidão for medida no k3s.
+- Uma edição não coberta é um fato (trecho do draft → trecho aprovado), não
+  um julgamento; a classificação delas é humana.
+
+## Dados novos da avaliação
+
+- **Edições não cobertas**: para cada run avaliado, as edições que nenhum
+  achado apontou, com capítulo, trecho do draft e trecho aprovado, na mesma
+  tokenização por palavras da Fase 7.
+- **Dispensas por regra**: quantos achados foram dispensados na web, lidos de
+  `editorial/review_decisions.jsonl` para os runs avaliados. Aplicações não
+  têm registro próprio (passam pelo autosave) e ficam fora.
+- Issues por run continuam degradando sozinhas, como hoje.
+
+## Interface
+
+- Página de métricas da novel ganha a seção "Reviewer evaluation", carregada
+  sob demanda (`hx-trigger="load"`), como o painel de achados:
+  - resumo: `checks_version`, runs avaliados, edições e cobertura;
+  - tabela por regra: achados, confirmados, precisão, edições cobertas e
+    dispensas;
+  - edições não cobertas, agrupadas por capítulo, recolhidas por padrão
+    (`details`), com antes → depois;
+  - issues por run, como na CLI.
+- Funciona no celular: tabela com rolagem própria, sem rolagem horizontal da
+  página.
+- CLI `review evaluate NOVEL --uncovered` lista as edições não cobertas.
+
+## Decisão sobre o revisor por LLM
+
+Com a avaliação de produção em mãos:
+
+1. registrar aqui os números do k3s (runs, edições, cobertura, precisão por
+   regra);
+2. classificar manualmente as edições não cobertas em categorias
+   (sentido/erro de tradução, estilo, nome/termo, pontuação, outros);
+3. se uma categoria fora do alcance de regras determinísticas (sentido,
+   naturalidade) concentrar parte relevante das edições, a entrega 4 da
+   Fase 10 é detalhada e priorizada; se as lacunas forem expressáveis como
+   regra, criar ou ajustar regras primeiro.
+
+## Entregas
+
+1. Edições não cobertas e dispensas no resultado do caso de uso; CLI
+   `--uncovered`; testes com edições cobertas e não cobertas e com dispensas
+   de outra regra e de outro run.
+2. Seção "Reviewer evaluation" na página de métricas, verificada no celular;
+   deploy no k3s e tempo de resposta medido lá.
+3. Avaliação de produção registrada, classificação das edições não cobertas e
+   a decisão sobre o revisor por LLM escrita nesta fase.
+
+## Critérios de aceite
+
+- CLI e web mostram os mesmos números para o mesmo workspace;
+- toda edição do run avaliado é coberta ou listada como não coberta, nunca
+  as duas;
+- nenhuma escrita no workspace durante a avaliação;
+- run corrompido ou ilegível aparece como issue sem derrubar a página;
+- a seção é utilizável no celular.
+
+## Fora do escopo
+
+- o revisor por LLM em si (decidido na entrega 3);
+- classificação automática das edições não cobertas;
+- registrar aplicações de achados como eventos;
+- comparar versões de regras (`checks_version`) entre si.
+
 # Ordem recomendada das entregas
 
 1. Workflow editorial e migração — issue #22.
@@ -1059,7 +1144,8 @@ padrão do repositório pelo GitHub.
 10. Contexto do capítulo anterior.
 11. Revisor automático.
 12. Importação do texto publicado.
-13. RAG somente se os dados demonstrarem necessidade.
+13. Avaliação do revisor na web e decisão sobre o revisor por LLM.
+14. RAG somente se os dados demonstrarem necessidade.
 
 # Definição de sucesso
 

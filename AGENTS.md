@@ -201,6 +201,9 @@ Python code **must** pass the quality gates listed in
   were reviewed before the panel shipped, not because the rule got worse.
 - Local and production workspaces diverge (imports, runs, approvals); record
   which one a number comes from.
+- A control that reads the server copy of a working copy (preview, diff)
+  must flush the debounced autosave first: hold its htmx request in
+  `htmx:confirm` and `issueRequest` only after the save succeeds.
 
 ## Self-learning
 

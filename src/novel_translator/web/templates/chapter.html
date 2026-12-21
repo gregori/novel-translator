@@ -59,7 +59,7 @@
   {% if preview_content %}
   <div class="card reading" id="preview-target">{{ preview_content|markdown|safe }}</div>
   <div class="toolbar">
-    <button class="btn-quiet secondary"
+    <button class="btn-quiet secondary" data-save-first
             hx-get="{{ view.urls.preview_url }}"
             hx-target="#preview-target"
             hx-swap="innerHTML">Refresh preview</button>

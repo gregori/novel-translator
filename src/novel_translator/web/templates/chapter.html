@@ -49,15 +49,8 @@
 </div>
 
 <div id="panel-preview" role="tabpanel" aria-labelledby="tab-preview" hidden>
-  {% if view.working_copy %}
-    {% set preview_content = view.working_copy.content %}
-  {% elif view.draft %}
-    {% set preview_content = view.draft %}
-  {% else %}
-    {% set preview_content = none %}
-  {% endif %}
-  {% if preview_content %}
-  <div class="card reading" id="preview-target">{{ preview_content|markdown|safe }}</div>
+  {% if view.preview %}
+  <div class="card reading" id="preview-target">{{ view.preview|markdown|safe }}</div>
   <div class="toolbar">
     <button class="btn-quiet secondary" data-save-first
             hx-get="{{ view.urls.preview_url }}"

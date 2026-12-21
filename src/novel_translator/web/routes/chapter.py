@@ -60,6 +60,7 @@ class ChapterView:
     run_choice: int | None
     source: str | None
     draft: str | None
+    preview: str | None
     working_copy: WorkingCopy | None
     revisions: tuple[RevisionView, ...]
     technical: tuple[tuple[str, str], ...]
@@ -212,6 +213,7 @@ def chapter_page(
         run_choice=result.run_choice,
         source=result.source,
         draft=result.draft,
+        preview=result.reviewable,
         working_copy=result.working_copy,
         revisions=revisions,
         technical=technical_rows(
@@ -291,11 +293,7 @@ def working_copy_preview(
             novel=novel, chapter=chapter, run_choice=run_choice
         )
     )
-    content = (
-        result.working_copy.content
-        if result.working_copy is not None
-        else result.draft
-    )
+    content = result.reviewable
     if content is None:
         return templates.TemplateResponse(
             request,

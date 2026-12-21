@@ -75,7 +75,15 @@ class ChapterForReview:
     working_copy: WorkingCopy | None
     draft_approved: bool
     revisions: tuple[ReviewRevision, ...]
+    latest_revision: str | None
     details: dict[str, object]
+
+    @property
+    def reviewable(self) -> str | None:
+        """The newest text: working copy, else latest revision, else draft."""
+        if self.working_copy is not None:
+            return self.working_copy.content
+        return self.latest_revision or self.draft
 
 
 class GetChapter:
@@ -156,6 +164,7 @@ class ReadChapterForReview:
                 draft_approved=False,
                 working_copy=None,
                 revisions=(),
+                latest_revision=None,
                 details={},
             )
         run_id = resolved.run_id
@@ -172,6 +181,7 @@ class ReadChapterForReview:
             draft_approved=self._draft_approved(run_id),
             working_copy=self._working_copy(run_id),
             revisions=self._revisions(run_id),
+            latest_revision=self._latest_revision(run_id),
             details=details,
         )
 
@@ -233,6 +243,19 @@ class ReadChapterForReview:
     def _working_copy(self, run_id: str) -> WorkingCopy | None:
         """Return the run's active working copy when one exists."""
         return self._working_copies.get_by_run(run_id)
+
+    def _latest_revision(self, run_id: str) -> str | None:
+        """Read the newest revision's verified content, if any."""
+        try:
+            records = self._workspace.revisions.revision_records(run_id)
+            if not records:
+                return None
+            _, artifact = self._workspace.revisions.revision(
+                run_id, records[-1].revision_id
+            )
+        except NovelTranslatorError:
+            return None
+        return artifact.content
 
     def _revisions(self, run_id: str) -> tuple[ReviewRevision, ...]:
         """List revision metadata and approval state independently."""

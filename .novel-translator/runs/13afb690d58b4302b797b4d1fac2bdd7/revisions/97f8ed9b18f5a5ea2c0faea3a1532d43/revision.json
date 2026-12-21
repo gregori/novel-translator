@@ -1,0 +1,16 @@
+{
+  "author_type": "human",
+  "content_hash": "08c212d4794c39b1e57c908b5c9d9b98f2096c9c86136b3c9aac5ef9a8aea4f0",
+  "created_at": "2026-12-21T00:30:07.967353+00:00",
+  "note": "Imported from novels-site at 3ada19ec7cc3",
+  "parent": {
+    "content_available": true,
+    "content_hash": "e069129adff2c20ca9cf2ee005dfa90ea05f886498e3e09c9e4054a2fe9946a4",
+    "kind": "generated_draft",
+    "revision_id": null
+  },
+  "revision_id": "97f8ed9b18f5a5ea2c0faea3a1532d43",
+  "revision_kind": "published_import",
+  "run_id": "13afb690d58b4302b797b4d1fac2bdd7",
+  "schema_version": 1
+}

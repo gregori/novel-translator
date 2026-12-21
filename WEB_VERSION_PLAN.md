@@ -906,7 +906,8 @@ exportou, sem mudar o fluxo de quem prefere editar no site.
 - O run é o que tem aprovação atual para o capítulo, entre as identidades da
   novel (incluindo `run_aliases`); com mais de um, nada é escolhido em silêncio.
 - Importar é idempotente: repetir não cria revisões duplicadas.
-- O checkout do novels-site é somente leitura para esta fase.
+- A fonte publicada é somente leitura: nada é escrito no checkout nem no
+  GitHub por esta fase.
 
 ## Resolução
 
@@ -951,9 +952,39 @@ regra `italic-style` mede 19% de precisão só por cegueira da avaliação, cont
 
 - CLI `site import NOVEL [--chapter N] [--dry-run]`: lista por capítulo o
   resultado da tabela acima e cria as revisões fora do `--dry-run`.
-- Web, na página do capítulo com `NOVEL_TRANSLATOR_SITE_ROOT` definido:
-  "Published text differs" com o diff contra o artefato exportado e o botão
-  "Import as revision".
+- Web, na página do capítulo com `NOVEL_TRANSLATOR_SITE_ROOT` definido (ou,
+  após a entrega 4, com o token do GitHub): "Published text differs" com o
+  diff contra o artefato exportado e o botão "Import as revision".
+
+## Leitura pelo GitHub
+
+O fluxo real de publicação é a web no k3s abrindo PR no novels-site: os
+capítulos 35–44 saíram assim, e seus runs e aprovações existem só no volume
+do k3s. Lá não há checkout do site, então o painel nunca aparece e a CLI
+local não alcança esses runs. A entrega 4 lê o texto publicado do branch
+padrão do repositório pelo GitHub.
+
+- Porta `PublishedSource` na aplicação, com dois adaptadores: o checkout
+  (comportamento atual: `export_destination` e `git rev-parse HEAD`) e o
+  GitHub. O caso de uso recebe a fonte no lugar de `site_root`.
+- O caminho no repositório é o mesmo da publicação (`directory` +
+  `filename_template` do catálogo); vale só o branch padrão, ou seja, o que
+  o leitor vê. Edições feitas no PR antes do merge voltam quando o PR é
+  mergeado; PR aberto não é texto publicado.
+- Cada execução resolve uma vez o commit do branch padrão e lê todos os
+  arquivos nesse commit (não pelo nome do branch), para que conteúdo e nota
+  `Imported from novels-site at <commit>` correspondam mesmo se houver push
+  no meio.
+- Seleção da fonte: checkout se `NOVEL_TRANSLATOR_SITE_ROOT` estiver
+  definido; senão GitHub se houver `NOVEL_TRANSLATOR_GITHUB_TOKEN`; senão o
+  painel não aparece e a CLI pede uma das duas.
+- Somente `GET` na API; o token de publicação existente basta. Arquivo
+  inexistente (404) é issue "Not published"; falha de rede, limite de taxa
+  ou outra resposta HTTP degrada o painel para "unavailable" e vira issue na
+  CLI, sem 500.
+- Custo: o painel faz duas chamadas por abertura (commit do branch e
+  arquivo), carregado sob demanda como hoje; a CLI faz uma por capítulo
+  aprovado mais a do commit.
 
 ## Entregas
 
@@ -971,11 +1002,28 @@ regra `italic-style` mede 19% de precisão só por cegueira da avaliação, cont
    recebe aviso e não é tocada. No k3s o painel só aparece se o pod tiver o
    checkout montado.
 3. Importação dos capítulos reais, nova avaliação do revisor e registro dos
-   números nesta fase.
+   números nesta fase. Feito em 2026-12-20 no workspace local, contra o
+   novels-site em `3ada19e`: importados 27, 28, 29 e 32; 30, 31, 33 e 34
+   inalterados; repetir não gravou nada (18 aprovações). `review evaluate
+   gariben`: 4 runs aprovados avaliáveis, 45 edições (eram 11), cobertura
+   87%; `italic-style` 22/27 confirmados (81%, eram 19%), 39 edições
+   cobertas. Os capítulos 35–44, publicados pela web, têm runs só no volume
+   do k3s e ficaram fora desta medição.
+4. Leitura pelo GitHub, em três passos:
+   1. porta `PublishedSource`, adaptadores de checkout e GitHub, CLI
+      `site import` usando o GitHub sem `--site-root`; testes com
+      `httpx.MockTransport` provando commit fixo, 404 como issue, falha HTTP
+      degradada e nenhuma requisição além de `GET`;
+   2. painel e importação na página do capítulo usando a fonte selecionada;
+      deploy no k3s e verificação no celular;
+   3. importação dos capítulos 35–44 no k3s (painel ou `site import` dentro
+      do pod), `review evaluate gariben` lá e registro dos números aqui.
 
 ## Critérios de aceite
 
 - repetir a importação não cria revisões nem aprovações novas;
+- pelo GitHub, conteúdo e nota da revisão vêm do mesmo commit, e nenhuma
+  requisição de escrita é feita;
 - a revisão importada tem como pai exatamente o artefato exportado;
 - capítulo sem run, arquivo ausente ou artefato corrompido degrada sozinho e
   aparece como issue;
@@ -986,8 +1034,8 @@ regra `italic-style` mede 19% de precisão só por cegueira da avaliação, cont
 
 - capítulos publicados antes da ferramenta, sem run;
 - sincronizar no sentido inverso ou observar o repositório automaticamente;
-- importar edições de capítulos exportados por outro caminho que não o
-  histórico de exportação.
+- importar edições de PRs ainda não mergeados;
+- importar em lote pela web (o lote fica na CLI, inclusive dentro do pod).
 
 # Ordem recomendada das entregas
 

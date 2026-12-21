@@ -408,8 +408,10 @@ form.inline {
   flex: 1;
 }
 
+input:not([type]),
 input[type="search"],
 input[type="text"],
+input[type="url"],
 textarea,
 select {
   font-family: var(--font-ui);

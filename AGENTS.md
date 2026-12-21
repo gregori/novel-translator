@@ -208,6 +208,15 @@ Python code **must** pass the quality gates listed in
   so the second is rejected as a false `409`. Chain each save on the
   previous one; the chained save then finds nothing left to send.
 
+### Novel settings on the web
+
+- Trace a setting to the code that consumes it before telling anyone to
+  change it: the worker read `NOVEL_TRANSLATOR_MODEL` and never used it,
+  while jobs took the model from the catalog. Remove dead configuration;
+  one source of truth per setting.
+- Run `ruff format`/`ruff check --fix` on `src tests` only: on `.` ruff
+  also rewrites Python blocks inside Markdown skills and docs.
+
 ## Self-learning
 
 - After each defect or review finding, extract the reusable invariant, add a

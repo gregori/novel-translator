@@ -83,7 +83,7 @@ def _defaults() -> dict[str, str]:
     }
 
 
-def _parse_volume(value: str) -> int | None:
+def parse_volume(value: str) -> int | None:
     """Turn the optional volume field into an int or fail orienting."""
     text = value.strip()
     if not text:
@@ -97,7 +97,7 @@ def _parse_volume(value: str) -> int | None:
     return number
 
 
-def _kakuyomu_root(value: str) -> str | None:
+def kakuyomu_root(value: str) -> str | None:
     """Turn a Kakuyomu work URL into the catalog episode root."""
     text = value.strip().rstrip("/")
     if not text:
@@ -205,9 +205,9 @@ def novel_new_submit(  # noqa: C901
                 or _DEFAULT_EXPORT_REPOSITORY,
                 bible_text=bible,
                 source_files=sources or None,
-                kakuyomu_episode_root=_kakuyomu_root(values["kakuyomu_work"]),
+                kakuyomu_episode_root=kakuyomu_root(values["kakuyomu_work"]),
                 provider=values["provider"] or _DEFAULT_PROVIDER,
-                default_volume=_parse_volume(values["volume"]),
+                default_volume=parse_volume(values["volume"]),
                 export_directory=values["export_directory"] or None,
                 export_filename_template=(
                     values["export_filename_template"]

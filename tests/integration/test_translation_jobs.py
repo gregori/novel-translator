@@ -79,7 +79,6 @@ def make_config(tmp_path: Path) -> WorkerConfig:
         workspace_root=tmp_path / "workspace",
         database_url=str(tmp_path / "jobs.db"),
         base_url="http://localhost:1",
-        model="test-model",
         api_key="key",
         poll_seconds=0.01,
         heartbeat_seconds=0.05,

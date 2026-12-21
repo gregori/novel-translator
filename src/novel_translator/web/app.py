@@ -48,6 +48,10 @@ from novel_translator.application.jobs import (
     RetryTranslationJob,
 )
 from novel_translator.application.novel_metrics import NovelMetrics
+from novel_translator.application.novel_settings import (
+    ReadNovelSettings,
+    UpdateNovelSettings,
+)
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
 from novel_translator.application.published_import import ImportPublishedText
@@ -291,6 +295,8 @@ def create_app(
         export_run_bundle=ExportRunBundle(workspace),
         import_run_bundle=ImportRunBundle(workspace, registry),
         register_novel=RegisterNovel(registry),
+        read_novel_settings=ReadNovelSettings(registry),
+        update_novel_settings=UpdateNovelSettings(registry),
         get_working_copy=GetWorkingCopy(working_copies),
         read_review_version=ReadReviewVersion(workspace, working_copies),
         start_working_copy=StartWorkingCopy(workspace, working_copies),

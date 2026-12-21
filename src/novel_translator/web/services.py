@@ -39,6 +39,10 @@ from novel_translator.application.jobs import (
     RetryTranslationJob,
 )
 from novel_translator.application.novel_metrics import NovelMetrics
+from novel_translator.application.novel_settings import (
+    ReadNovelSettings,
+    UpdateNovelSettings,
+)
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
 from novel_translator.application.published_import import ImportPublishedText
@@ -83,6 +87,8 @@ class Services:
     export_run_bundle: ExportRunBundle
     import_run_bundle: ImportRunBundle
     register_novel: RegisterNovel
+    read_novel_settings: ReadNovelSettings
+    update_novel_settings: UpdateNovelSettings
     get_working_copy: GetWorkingCopy
     read_review_version: ReadReviewVersion
     start_working_copy: StartWorkingCopy

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Settings · {{ title }} — Novel Translator{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="subtitle"><a href="/novels/{{ novel }}">{{ title }}</a> · {{ novel }}</p>
+
+{% if error %}
+<div class="notice warn">{{ error }}</div>
+{% elif saved %}
+<div class="notice">Saved. New translations use these settings.</div>
+{% endif %}
+
+<form method="post" action="/novels/{{ novel }}/settings" class="card form">
+  <label for="provider">Provider</label>
+  <input id="provider" name="provider" required value="{{ values.provider }}">
+
+  <label for="model">Model</label>
+  <input id="model" name="model" required value="{{ values.model }}">
+  <div class="hint">Used by batch translations and as the Translate page default.</div>
+
+  <label for="volume">Default volume <span class="muted">(optional)</span></label>
+  <input id="volume" name="volume" type="number" min="1" inputmode="numeric" value="{{ values.volume }}">
+
+  <label for="kakuyomu_work">Kakuyomu work URL <span class="muted">(optional)</span></label>
+  <input id="kakuyomu_work" name="kakuyomu_work" type="url" value="{{ values.kakuyomu_work }}"
+         placeholder="https://kakuyomu.jp/works/1234567890123456789">
+  <div class="hint">Leave empty to disable batch translation from Kakuyomu.</div>
+
+  <div class="toolbar">
+    <button class="btn" type="submit">Save settings</button>
+  </div>
+</form>
+{% endblock %}

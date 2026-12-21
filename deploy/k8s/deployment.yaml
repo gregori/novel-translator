@@ -49,11 +49,6 @@ spec:
                 secretKeyRef:
                   name: novel-translator-secrets
                   key: base-url
-            - name: NOVEL_TRANSLATOR_MODEL
-              valueFrom:
-                secretKeyRef:
-                  name: novel-translator-secrets
-                  key: model
             - name: NOVEL_TRANSLATOR_API_KEY
               valueFrom:
                 secretKeyRef:
@@ -113,11 +108,6 @@ spec:
                 secretKeyRef:
                   name: novel-translator-secrets
                   key: base-url
-            - name: NOVEL_TRANSLATOR_MODEL
-              valueFrom:
-                secretKeyRef:
-                  name: novel-translator-secrets
-                  key: model
             - name: NOVEL_TRANSLATOR_API_KEY
               valueFrom:
                 secretKeyRef:

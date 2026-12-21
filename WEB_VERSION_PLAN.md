@@ -1071,7 +1071,7 @@ que decide se um revisor por LLM ajudaria.
 
 - **Edições não cobertas**: para cada run avaliado, as edições que nenhum
   achado apontou, com capítulo, trecho do draft e trecho aprovado, na mesma
-  tokenização por palavras da Fase 7.
+  tokenização por espaços que a avaliação já usa para confirmar achados.
 - **Dispensas por regra**: quantos achados foram dispensados na web, lidos de
   `editorial/review_decisions.jsonl` para os runs avaliados. Aplicações não
   têm registro próprio (passam pelo autosave) e ficam fora.
@@ -1108,7 +1108,9 @@ Com a avaliação de produção em mãos:
 
 1. Edições não cobertas e dispensas no resultado do caso de uso; CLI
    `--uncovered`; testes com edições cobertas e não cobertas e com dispensas
-   de outra regra e de outro run.
+   de outra regra e de outro run. Implementado: no workspace local, 45
+   edições, 39 cobertas e 6 não cobertas (negrito do título no 29, "IN" →
+   "in" e "which" → "that" no 32, reticências e "that" → "your" no 33).
 2. Seção "Reviewer evaluation" na página de métricas, verificada no celular;
    deploy no k3s e tempo de resposta medido lá.
 3. Avaliação de produção registrada, classificação das edições não cobertas e

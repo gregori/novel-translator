@@ -9,8 +9,10 @@ from novel_translator.application.review_evaluation import (
     EvaluateReviewChecks,
     ReviewEvaluationInput,
     RulePrecision,
+    UncoveredEdit,
 )
 from novel_translator.cli.app import app
+from novel_translator.domain.models import ReviewDismissal
 from novel_translator.domain.review_checks import Finding
 from novel_translator.domain.review_evaluation import (
     Edit,
@@ -27,9 +29,12 @@ def test_edited_spans_map_replacements_deletions_and_insertions() -> None:
     edits = edited_spans(draft, "One TWO three four. Five.")
 
     assert [draft[e.start : e.end] for e in edits] == ["two", ""]
-    assert edits[1] == Edit(len(draft), len(draft))
+    assert edits[0].after == "TWO"
+    assert edits[1] == Edit(len(draft), len(draft), "Five.")
     (insertion,) = edited_spans("One three.", "One two three.")
-    assert insertion == Edit(4, 4)
+    assert insertion == Edit(4, 4, "two")
+    (deletion,) = edited_spans("One two three.", "One three.")
+    assert deletion == Edit(4, 7, "")
     assert edited_spans(draft, draft) == ()
 
 
@@ -78,6 +83,30 @@ def test_recurring_substitution_precision_is_leave_one_out(
     assert result.rules == (RulePrecision("recurring-substitution", 4, 4, 4),)
     assert result.rules[0].precision == 1.0
     assert (result.edits, result.covered_edits, result.coverage) == (4, 4, 1)
+    assert result.uncovered == ()
+
+
+def test_uncovered_edits_and_dismissals_per_rule(tmp_path: Path) -> None:
+    """Edits with no finding are listed; only this novel's runs dismiss."""
+    workspace = Workspace(tmp_path / "ws")
+    add_run(workspace, "a" * 32, 1)
+    add_run(workspace, "f" * 32, 1, novel="other")
+    for run_id, rule in (
+        ("a" * 32, "italic-style"),
+        ("a" * 32, "italic-style"),
+        ("f" * 32, "repetition"),
+    ):
+        workspace.review_decisions.append_dismissal(
+            ReviewDismissal(run_id, rule, "x", 2, "2026-12-20T10:00:00+00:00")
+        )
+
+    result = evaluate(workspace)
+
+    assert result.uncovered == (
+        UncoveredEdit(1, "a" * 32, "cultural fair", "school festival"),
+    )
+    assert result.edits == result.covered_edits + len(result.uncovered)
+    assert result.rules == (RulePrecision("italic-style", 0, 0, 0, 1),)
 
 
 def test_damaged_runs_degrade_and_cli_reports(tmp_path: Path) -> None:
@@ -99,10 +128,12 @@ def test_damaged_runs_degrade_and_cli_reports(tmp_path: Path) -> None:
             str(catalog_path(tmp_path / "ws")),
             "--workspace",
             str(tmp_path / "ws"),
+            "--uncovered",
         ],
     )
 
     assert result.exit_code == 0, result.output
+    assert "Uncovered edits: 0" in result.output
     assert "4 approved runs" in result.output
     assert (
         "recurring-substitution: 4/4 confirmed (precision 100%)"

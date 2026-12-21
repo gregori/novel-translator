@@ -807,6 +807,9 @@ def review_evaluate_command(
     config: Path = typer.Option(Path("novels.yaml")),
     workspace: Path = typer.Option(Path(".novel-translator")),
     json_output: bool = typer.Option(False, "--json"),
+    uncovered: bool = typer.Option(
+        False, "--uncovered", help="List the edits no finding pointed at."
+    ),
 ) -> None:
     """Measure each check against the edits in approved chapters."""
     try:
@@ -827,13 +830,20 @@ def review_evaluate_command(
         f"{result.edits} edits · coverage {_ratio(result.coverage)}"
     )
     for rule in result.rules:
+        dismissed = f", {rule.dismissed} dismissed" if rule.dismissed else ""
         typer.echo(
             f"{rule.rule}: {rule.confirmed}/{rule.findings} confirmed "
             f"(precision {_ratio(rule.precision)}), "
-            f"{rule.covered_edits} edits covered"
+            f"{rule.covered_edits} edits covered{dismissed}"
         )
     if not result.rules:
         typer.echo("No findings on approved chapters.")
+    if uncovered:
+        typer.echo(f"Uncovered edits: {len(result.uncovered)}")
+        for edit in result.uncovered:
+            typer.echo(
+                f"chapter {edit.chapter}: «{edit.before}» → «{edit.after}»"
+            )
     for issue in result.issues:
         typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
 

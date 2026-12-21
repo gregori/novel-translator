@@ -1,0 +1,58 @@
+<div id="findings-panel" data-findings>
+  {% if unavailable %}
+  <div class="empty">Checks unavailable for this run.
+    <div class="hint">{{ unavailable }}</div>
+  </div>
+  {% else %}
+  <div class="toolbar">
+    <span class="muted">checks v{{ result.checks_version }} ·
+      {{ result.findings|length }} findings
+      {% if result.dismissed %}· {{ result.dismissed }} dismissed{% endif %}
+      · on the {{ "working copy (saved)" if editable else "generated draft" }}</span>
+    <button class="btn-quiet secondary" type="button"
+            hx-get="{{ urls.findings_url }}" hx-target="#findings-panel"
+            hx-swap="outerHTML">Refresh</button>
+  </div>
+  {% if not result.findings %}
+  <div class="empty">No findings.</div>
+  {% else %}
+  {% if not editable %}
+  <p class="hint">Start a working copy to apply suggestions.</p>
+  {% endif %}
+  <ul class="listing card">
+    {% for finding in result.findings %}
+    <li class="row finding" data-quote="{{ finding.quote or '' }}"
+        data-start="{{ finding.start if finding.start is not none else '' }}"
+        data-suggestion="{{ finding.suggestion if finding.suggestion is not none else '' }}">
+      <div class="grow">
+        <div class="head"><span class="badge">{{ finding.rule }}</span>
+          {% if finding.line %}<span class="muted">line {{ finding.line }}</span>{% endif %}
+        </div>
+        {% if finding.quote is not none %}
+        <div class="finding-change"><del>{{ finding.quote }}</del>
+          {% if finding.suggestion %}→ <ins>{{ finding.suggestion }}</ins>{% else %}→ remove{% endif %}
+        </div>
+        {% elif finding.suggestion %}
+        <div class="finding-change">expected: <ins>{{ finding.suggestion }}</ins></div>
+        {% endif %}
+        <div class="meta">{{ finding.message }}</div>
+        <div class="meta" data-apply-status></div>
+      </div>
+      <div class="toolbar">
+        {% if editable and finding.quote is not none and finding.suggestion is not none %}
+        <button type="button" class="btn-quiet" data-apply-finding>Apply</button>
+        {% endif %}
+        <form class="inline" hx-post="{{ urls.dismiss_url }}"
+              hx-target="#findings-panel" hx-swap="outerHTML">
+          <input type="hidden" name="run_choice" value="{{ run_choice or '' }}">
+          <input type="hidden" name="rule" value="{{ finding.rule }}">
+          <input type="hidden" name="target" value="{{ targets[loop.index0] }}">
+          <button class="btn-quiet secondary">Dismiss</button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
+</div>

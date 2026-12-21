@@ -145,6 +145,55 @@ Python code **must** pass the quality gates listed in
 - In Python 3.14 `except A, B:` is PEP 758 tuple syntax (ruff-canonical),
   not a SyntaxError — but prefer explicit parentheses for readability.
 
+### Phase 7 — Editorial metrics
+
+- Metrics are derived projections: verify draft, approved artifact, source
+  and bible snapshot by hash, and never write to the workspace.
+- Word-level heuristics must tokenize words only: `\w` matches `_`, so
+  Markdown italics and glued punctuation become false substitutions.
+  Validate every text heuristic against the real local workspace, not only
+  synthetic fixtures.
+- A novel owns every run recorded under its ID or a `run_aliases` entry:
+  filter runs with `NovelRegistry.run_identities`, never by exact ID.
+
+### Phase 8 — Kakuyomu batch translation
+
+- An invariant guarded by check-then-insert ("one active job per
+  chapter") must also be a database constraint (partial unique index);
+  batches and mobile double-submits make the race real. Map the
+  constraint violation back to the same typed validation error.
+- Number scraped chapters from their titles, never from list position:
+  unnumbered specials shift positions. Duplicate numbers are an error.
+
+### Phase 10 — Automatic reviewer
+
+- The approved artifact is not always the final text: edits made in the
+  site repository after export are invisible to metrics and evaluation.
+  Before trusting or discarding a heuristic, compare it with the published
+  chapters too.
+- Validate rule thresholds on real runs first (paragraph counts looked
+  sound and were pure noise; the length ratio is stable).
+- Static assets need a content-hash query (`asset_version`): a cached
+  `app.js` silently drops new client behavior after a deploy. A browser
+  check is invalid until the served script's size matches the source.
+- Client-side edits must go through the editor's input event so autosave
+  stays the only write path and keeps version/conflict checks.
+
+### Phase 11 — Published text import
+
+- Check a planned lookup key against real ledgers before coding: the
+  export history had one stale event while chapters were published by
+  hand, so resolving runs by export would have imported nothing.
+- Idempotent imports use a deterministic artifact ID derived from run,
+  parent hash and content hash; a found ID finishes the missing approval.
+- After an action succeeds, a re-run comparison reports the settled state
+  (`unchanged`), not the action's outcome: drive follow-up notices from
+  persisted facts such as hashes, never from the transient outcome.
+- Remote reads that must agree with a recorded provenance resolve the
+  commit once and read every file at that sha, never by branch name.
+- Annotate `@contextmanager` generators as `Generator[T]`; typeshed marks
+  the `Iterator[T]` form deprecated and pyright fails on it.
+
 ## Self-learning
 
 - After each defect or review finding, extract the reusable invariant, add a

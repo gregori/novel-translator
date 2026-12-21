@@ -86,6 +86,21 @@ def format_elapsed(value: str | None) -> str:
     return f"{days} day{'s' if days != 1 else ''} ago"
 
 
+def format_percent(value: float | None) -> str:
+    """Render a ratio as a one-decimal percentage."""
+    return "—" if value is None else f"{value:.1%}"
+
+
+def format_duration(seconds: float) -> str:
+    """Render a duration in its two most significant units."""
+    minutes = int(max(seconds, 0) // 60)
+    days, minutes = divmod(minutes, 24 * 60)
+    hours, minutes = divmod(minutes, 60)
+    if days:
+        return f"{days}d {hours}h"
+    return f"{hours}h {minutes}m"
+
+
 def render_markdown(content: str) -> str:
     """Render chapter Markdown to safe HTML.
 

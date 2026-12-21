@@ -21,6 +21,10 @@ from novel_translator.application.catalog import (
     ListDashboard,
     ResolveChapter,
 )
+from novel_translator.application.episode_batch import (
+    EnqueueEpisodeBatch,
+    ListKakuyomuEpisodes,
+)
 from novel_translator.application.export import (
     ExportArtifact,
     ListExportHistory,
@@ -34,9 +38,15 @@ from novel_translator.application.jobs import (
     RequestJobCancellation,
     RetryTranslationJob,
 )
+from novel_translator.application.novel_metrics import NovelMetrics
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
+from novel_translator.application.published_import import ImportPublishedText
 from novel_translator.application.review import GetDiff, ListRevisions
+from novel_translator.application.review_checks import (
+    DismissFinding,
+    ReviewChecks,
+)
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -59,6 +69,7 @@ class Services:
     resolve_chapter: ResolveChapter
     read_chapter_for_review: ReadChapterForReview
     list_revisions: ListRevisions
+    novel_metrics: NovelMetrics
     get_diff: GetDiff
     approve_artifact: ApproveArtifact
     revoke_approval: RevokeApproval
@@ -80,6 +91,11 @@ class Services:
     list_translation_jobs: ListTranslationJobs
     cancel_translation_job: RequestJobCancellation
     retry_translation_job: RetryTranslationJob
+    list_episodes: ListKakuyomuEpisodes
+    enqueue_episode_batch: EnqueueEpisodeBatch
+    review_checks: ReviewChecks
+    dismiss_finding: DismissFinding
+    import_published: ImportPublishedText | None
     site_root: Path | None
 
     def dashboard(self) -> DashboardCatalog:

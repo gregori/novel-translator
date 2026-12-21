@@ -17,7 +17,7 @@ from novel_translator.shared.utils import sha256_text
 DEFAULT_SEGMENT_LIMIT = 60_000
 PREVIOUS_TRANSLATION_CONTEXT_CHARS = 12_000
 RUN_SCHEMA_VERSION = 2
-PROMPT_TEMPLATE_VERSION = "v1"
+PROMPT_TEMPLATE_VERSION = "v2"
 PROMPT_TEMPLATE = (
     "{context}{continuity_context}\n\nSegment {segment_index}:\n"
     "{source_segment}\n\nReturn only English translation."
@@ -199,3 +199,25 @@ def prompt_manifest_hash(
         for item in manifest
     ]
     return sha256_text(json.dumps(rendered_hashes, separators=(",", ":")))
+
+
+def continuity_tail(
+    text: str, limit: int = PREVIOUS_TRANSLATION_CONTEXT_CHARS
+) -> str:
+    """Return the end of a text, starting at a paragraph when cut.
+
+    Args:
+        text: Translated text whose ending gives continuity.
+        limit: Maximum number of characters kept.
+
+    Returns:
+        The whole text when it fits; otherwise its last ``limit``
+        characters, trimmed forward to the first paragraph start.
+    """
+    if len(text) <= limit:
+        return text
+    tail = text[-limit:]
+    if text[:-limit].endswith("\n\n"):
+        return tail
+    paragraph = tail.find("\n\n")
+    return tail[paragraph + 2 :] if paragraph >= 0 else tail

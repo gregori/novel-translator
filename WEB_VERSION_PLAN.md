@@ -452,14 +452,11 @@ pull_request_url
 
 # Fase 7 — Dados editoriais e avaliação
 
-Após alguns capítulos revisados, começar a extrair:
+## Objetivo
 
-- número de alterações por capítulo;
-- linhas adicionadas e removidas;
-- termos corrigidos;
-- mudanças de nomes e honoríficos;
-- tempo entre tradução e aprovação;
-- modelo e versão do prompt utilizados.
+Medir o trabalho editorial entre o draft gerado e o texto aprovado, para
+comparar modelos e prompts, atualizar a translation bible e, futuramente,
+construir um revisor automático.
 
 Esses dados formarão o conjunto de avaliação para:
 
@@ -468,7 +465,383 @@ Esses dados formarão o conjunto de avaliação para:
 - atualizar a translation bible;
 - construir futuramente um revisor automático.
 
-Não implementar RAG antes de identificar uma necessidade recorrente que a bible não resolva.
+Não implementar RAG antes de identificar uma necessidade recorrente que a bible
+não resolva.
+
+## Princípios
+
+- Métricas são uma **projeção derivada**, recalculável, nunca fonte de verdade.
+  Nenhum artefato existente (run, draft, revisão, aprovação, exportação) muda.
+- Entradas são fatos endereçados por hash: o `draft` do run e o artefato
+  aprovado vigente. Os bytes são verificados antes do cálculo.
+- Cada resultado registra `metrics_version`, `draft_hash`, `approved_hash` e
+  `bible_hash`; mudar o algoritmo incrementa a versão.
+- Calcular sob demanda a partir de um único índice de runs (lição da fase 2).
+  Persistir cache só quando houver lentidão medida.
+- Runs sem aprovação, corrompidos ou com artefato ilegível degradam
+  individualmente como issues tipadas e não interrompem a agregação.
+- Nenhuma chamada a LLM nesta fase: todas as métricas são determinísticas.
+
+## Fonte dos dados
+
+| Dado | Origem existente |
+|---|---|
+| draft | artefato `draft` do run (`RunRecord`) |
+| texto aprovado | artefato aprovado vigente (ver regra abaixo) |
+| cadeia de revisões | `RevisionRecord.parent` |
+| modelo, provider, prompt | `RunRecord.model`, `provider`, `prompt_version`, `prompt_hash` |
+| bible | `RunRecord.bible_hash`, `bible_version` |
+| custo e duração | `RunCompletion` (`duration_seconds`, tokens) |
+| tempo até aprovação | `RunRecord.timestamp` → `EditorialApproval.timestamp` |
+
+A aprovação é por artefato, então um run pode ter mais de um artefato
+aprovado ao mesmo tempo. O **artefato aprovado vigente** de um run é aquele
+cuja última decisão é `approved=true` e cujo evento de aprovação é o mais
+recente entre esses. Um run sem artefato nessas condições fica fora do
+conjunto.
+
+Vários runs do mesmo capítulo (modelos ou prompts diferentes) são registros
+independentes. Isso é desejado para comparar modelos sobre o mesmo source.
+
+Se o draft for aprovado sem revisão, as métricas de edição são zero; o
+capítulo continua no conjunto, pois isso é um resultado legítimo do modelo.
+
+## Entregas incrementais
+
+### 7.1 Métricas de edição por capítulo
+
+Caso de uso `ChapterEditMetrics` (camada de aplicação, entrada e resultado
+tipados), com diff `difflib` entre draft e texto aprovado, após normalizar
+linhas para `\n`:
+
+- linhas adicionadas, removidas e alteradas;
+- palavras alteradas e taxa de edição (`palavras alteradas / palavras do draft`);
+- número de revisões até a aprovada;
+- tempo entre tradução e aprovação;
+- modelo, provider, `prompt_version` e `bible_version`.
+
+Superfície: comando CLI `metrics chapter` com saída legível e `--json`.
+
+### 7.2 Sinais da translation bible
+
+Usando a bible do hash registrado no run:
+
+- **aderência terminológica**: para cada termo da `terminology` cuja forma
+  japonesa aparece no source, verificar se a tradução esperada aparece no draft
+  e no aprovado;
+- **nomes e aliases**: nomes de `characters` presentes no aprovado e ausentes
+  ou grafados de outra forma no draft;
+- **honoríficos**: contagem de sufixos (`-san`, `-kun`, `-sama`, `-chan`,
+  `-senpai`, `-sensei`) no draft e no aprovado;
+- **substituições recorrentes**: pares de palavras trocadas pelo revisor
+  (`draft → aprovado`), extraídos do diff palavra a palavra.
+
+Substituições que se repetem em três ou mais capítulos são listadas como
+**candidatas a entrada na bible**. A sugestão é só informativa: a bible não é
+alterada automaticamente.
+
+### 7.3 Agregação e página web
+
+- Agregação por novel, por modelo e por `prompt_version`: média e mediana da
+  taxa de edição, aderência terminológica e tempo até aprovação.
+- Página web somente leitura "Métricas", acessível a partir do dashboard e da
+  página da novel, com tabela por capítulo e ligação para a revisão do capítulo.
+- Hashes e IDs completos ficam apenas na superfície de detalhes técnicos.
+
+### 7.4 Conjunto de avaliação exportável
+
+Comando CLI `metrics export` que gera um JSONL, um registro por capítulo
+aprovado, com: identidade, metadados do run, source, draft, aprovado,
+métricas e hashes. Este arquivo é a base para comparar modelos e prompts fora
+da aplicação e para o revisor automático futuro.
+
+## Fora do escopo
+
+- avaliação de qualidade por LLM (LLM-as-judge);
+- métricas de referência (BLEU, COMET);
+- alteração automática da bible;
+- revisor automático;
+- RAG ou embeddings.
+
+## Critérios de aceite
+
+- métricas de um capítulo são reproduzíveis: mesmos hashes e mesma
+  `metrics_version` produzem o mesmo resultado;
+- só o artefato aprovado vigente é usado; aprovação revogada tira o capítulo
+  do conjunto;
+- draft aprovado sem revisão produz edição zero e permanece no conjunto;
+- artefato com hash divergente vira issue tipada e não interrompe a agregação;
+- agregação lê o workspace uma única vez por requisição;
+- nenhum artefato existente é escrito ou alterado;
+- página de métricas funciona no celular;
+- JSONL exportado tem um registro por capítulo aprovado, com hashes
+  verificáveis.
+
+## Testes
+
+- unidade: diff com CRLF, texto idêntico, capítulo vazio, aderência
+  terminológica com termo ausente no source, honoríficos;
+- integração: múltiplos runs do mesmo capítulo, aprovação revogada, revisão
+  aprovada sobre revisão, artefato corrompido;
+- interface: página renderizada com e sem dados, verificada no celular.
+
+---
+
+# Fase 8 — Tradução em lote a partir do índice do Kakuyomu
+
+## Objetivo
+
+Enfileirar vários capítulos de uma novel de uma vez, descobrindo os episódios
+pelo índice da obra no Kakuyomu, sem copiar IDs de episódio manualmente.
+
+## Índice da obra
+
+- A página pública `https://kakuyomu.jp/works/<work_id>` contém o índice
+  completo no JSON `__NEXT_DATA__` (estado Apollo): `Work.tableOfContentsV2`
+  → `TableOfContentsChapter.episodeUnions` → `Episode` (`id`, `title`,
+  `publishedAt`). Uma única requisição por listagem.
+- O `work_id` vem do `kakuyomu_episode_root` já registrado na novel.
+- O número do capítulo vem do título `第N話`, após normalização NFKC (dígitos
+  de largura total). A posição no índice não é usada: episódios especiais
+  (`第？？話`) deslocariam a numeração.
+- Episódios sem número são listados à parte e nunca entram no lote.
+- Números duplicados no índice são um erro explícito, nunca uma escolha
+  silenciosa.
+
+## Lote
+
+- Cada capítulo selecionado vira um job `episode` na fila existente; o worker
+  continua processando um job por vez, o que limita as requisições ao
+  Kakuyomu.
+- Capítulos que já têm run ou job ativo são pulados e reportados.
+- O lote é limitado (no máximo 20 capítulos por pedido).
+
+## Entregas
+
+1. Adapter do índice e caso de uso de listagem com estado por capítulo; CLI
+   `kakuyomu episodes`.
+2. Caso de uso de enfileiramento em lote; CLI `translate-batch`.
+3. Página web de episódios com seleção por intervalo e progresso pela página
+   de jobs.
+
+## Critérios de aceite
+
+- a listagem mostra número, título, data e estado (traduzido, na fila, novo);
+- especiais e números duplicados são reportados, nunca enfileirados;
+- reenfileirar o mesmo intervalo não cria jobs duplicados;
+- falha ao baixar ou interpretar o índice é um erro orientador, sem jobs
+  parciais.
+
+---
+
+# Fase 9 — Contexto do capítulo anterior
+
+## Objetivo
+
+Dar ao modelo o final do capítulo anterior em inglês, para manter tom, cena,
+falante e fio narrativo entre capítulos. Hoje a continuidade existe só entre
+segmentos do mesmo capítulo (`PREVIOUS_TRANSLATION_CONTEXT_CHARS`); como um
+capítulo costuma caber em um segmento, quase toda tradução começa sem
+continuidade alguma.
+
+## Fonte do contexto
+
+- O capítulo `N-1` da mesma novel, resolvido entre todos os runs da novel
+  (ID e `run_aliases`, via `NovelRegistry.run_identities`).
+- Ordem de preferência:
+  1. artefato aprovado vigente (draft ou revisão aprovada);
+  2. draft do run concluído mais recente, quando não houver aprovação.
+- Run falho ou incompleto nunca é fonte.
+- O artefato é verificado por hash antes do uso; hash divergente cancela o
+  contexto (tradução segue sem ele) e é reportado, nunca usado em silêncio.
+- Usa-se o final do texto, limitado a `PREVIOUS_TRANSLATION_CONTEXT_CHARS`,
+  cortado em limite de parágrafo.
+- Sem capítulo anterior disponível (capítulo 1, capítulos traduzidos fora da
+  ferramenta), a tradução segue como hoje, sem contexto.
+
+## Prompt
+
+- O contexto entra apenas no primeiro segmento, com a mesma instrução de
+  continuidade já usada entre segmentos ("continuity only; do not repeat it").
+- Os segmentos seguintes mantêm a continuidade interna atual.
+- `PROMPT_TEMPLATE_VERSION` passa para `v2`, para que as métricas da Fase 7
+  comparem taxa de edição entre `v1` e `v2`.
+
+## Proveniência
+
+- O `run.json` registra a origem do contexto: `run_id`, tipo do artefato
+  (draft, revisão), hash do artefato e hash do trecho usado; ou o motivo de
+  ausência (`none`, `integrity`).
+- `continuity_context_hash` do primeiro segmento passa a cobrir esse trecho.
+- Runs antigos sem o campo continuam legíveis.
+
+## Lote
+
+- O worker processa um job por vez, em ordem de criação; no lote, o capítulo
+  `N` encontra o draft de `N-1` já concluído.
+- Se `N-1` falhar, `N` segue sem contexto e o run registra a ausência.
+- O contexto é resolvido quando o job começa a executar, não ao enfileirar.
+
+## Entregas
+
+1. Caso de uso de resolução do contexto anterior (aprovado → draft), com
+   verificação por hash e motivo de ausência tipado.
+2. Integração em `StartTranslation`: contexto no primeiro segmento, prompt
+   `v2` e proveniência no `run.json`.
+3. Exibição da origem do contexto nos detalhes técnicos do capítulo na web.
+
+## Critérios de aceite
+
+- capítulo com anterior aprovado usa o texto aprovado; sem aprovação, usa o
+  draft mais recente concluído;
+- runs gravados sob alias contam como capítulo anterior;
+- hash divergente ou ausência de anterior não falham a tradução e ficam
+  registrados;
+- o prompt renderizado e o manifesto são reproduzíveis a partir dos hashes
+  gravados;
+- lote `N..N+k` usa o draft de cada capítulo anterior do próprio lote;
+- métricas agrupam `v1` e `v2` separadamente.
+
+## Fora do escopo
+
+- resumo do capítulo anterior ou da novel gerado por LLM. Só entra se as
+  métricas do prompt `v2` e a revisão mostrarem erros recorrentes de contexto
+  longo que a bible não resolve; mesmo então, começa por um resumo curto dos
+  últimos capítulos, como artefato revisável e endereçado por hash;
+- contexto de mais de um capítulo;
+- RAG ou busca por trechos relevantes.
+
+---
+
+# Fase 10 — Revisor automático
+
+## Objetivo
+
+Apontar problemas prováveis no draft antes da revisão humana, para encurtar o
+trabalho editorial sem tirar do revisor a decisão. O revisor automático sugere;
+só o humano edita, revisa e aprova.
+
+## Princípios
+
+- Achados são **sugestões**, nunca edições: nenhum run, draft, revisão,
+  aprovação ou exportação é alterado pelo revisor.
+- Aplicar uma sugestão é uma edição comum na working copy, com
+  `working_copy_id` e `version` otimista; congelar revisão e aprovar seguem
+  como hoje.
+- Todo achado aponta para o hash do artefato revisado. Achados localizados
+  citam um trecho exato (offset, linha e texto); achados de capítulo (termo
+  ausente, draft curto) não têm trecho e só podem ser dispensados. Achado cujo
+  trecho não existe mais no texto atual é descartado como obsoleto, nunca
+  reposicionado por aproximação.
+- Começar por verificações determinísticas, baratas e reproduzíveis; LLM só
+  entra depois de medir o que as regras não alcançam.
+- A utilidade é medida contra as edições humanas reais (conjunto da Fase 7),
+  não por impressão.
+
+## Verificações determinísticas
+
+Projeção derivada, recalculada a cada leitura a partir do artefato e da bible
+snapshot do run (verificados por hash); nada é persistido.
+
+- **Terminologia:** termo japonês da bible presente na fonte cuja forma
+  esperada (`expected_form`) não aparece no draft, ou aparece uma variante
+  conhecida.
+- **Nomes:** nome ou alias de personagem da bible grafado fora da forma
+  canônica.
+- **Japonês remanescente:** kana ou kanji no texto em inglês fora de citações
+  intencionais.
+- **Omissão provável:** draft com menos de 1,5× o tamanho da fonte. Nos runs
+  reais a razão fica entre 2,3× e 2,6×; a contagem de parágrafos não serve,
+  porque o modelo junta e divide parágrafos livremente (59→118, 210→100).
+- **Repetição:** trecho repetido literalmente em sequência (laço do modelo).
+- **Estilo de itálico:** `*texto*` no draft; o novels-site usa `_texto_` em
+  todos os capítulos publicados. Nos capítulos 29, 32 e 33, todas as 22
+  ocorrências foram trocadas antes da publicação.
+- **Substituições recorrentes:** pares `rascunho → aprovado` que o revisor
+  humano aplicou em vários capítulos (`word_substitutions` da Fase 7), quando a
+  forma rejeitada reaparece no draft.
+
+Cada regra tem identificador e versão (`checks_version`), para que as métricas
+comparem regras entre si.
+
+## Revisor por LLM (opcional, posterior)
+
+Só depois que as verificações determinísticas estiverem medidas.
+
+- Entrada: fonte, draft, bible e o contexto do capítulo anterior já gravado no
+  run.
+- Saída estruturada (JSON): categoria, trecho citado do draft, explicação e
+  sugestão. Achado sem citação exata no draft é descartado.
+- O resultado é um artefato imutável e endereçado por hash em
+  `runs/<run_id>/reviews/<review_id>.json`, com provedor, modelo, versão do
+  prompt, hash do artefato revisado e hash do prompt renderizado.
+- Executado como job na fila existente (`job_type = review`), nunca dentro da
+  requisição web.
+
+## Decisões do revisor humano
+
+- Cada achado exibido pode ser aplicado (vira edição na working copy) ou
+  dispensado.
+- Decisões são eventos append-only em `editorial/review_decisions.jsonl`:
+  run, hash do artefato, identificador da regra ou do review, trecho, decisão e
+  timestamp. Nada é apagado.
+- Achado dispensado não reaparece para o mesmo artefato e trecho.
+
+## Avaliação
+
+- Reprocessar os capítulos aprovados do conjunto da Fase 7: um achado é
+  **confirmado** quando o revisor humano alterou aquele trecho entre draft e
+  aprovado.
+- Métricas por regra e por versão: precisão (achados confirmados / achados) e
+  cobertura (trechos editados que algum achado apontou).
+- Taxa de aplicação e de dispensa na web, por regra.
+- Regra com precisão baixa é ajustada ou removida antes de ganhar destaque na
+  interface.
+- Edições feitas no novels-site depois da aprovação não aparecem para a
+  avaliação: nos capítulos 29 e 32 elas eram a maior parte do trabalho.
+  Precisão baixa pode ser cegueira da avaliação, não erro da regra; conferir
+  contra o texto publicado antes de descartar uma regra.
+
+## Interface
+
+- Página do capítulo: painel de achados agrupados por categoria, com contagem
+  no topo e o trecho destacado no texto.
+- Aplicar e dispensar funcionam no celular, sem perder a working copy em
+  conflito (`409` segue as regras da Fase 3).
+- Lista da novel mostra quantos achados abertos cada capítulo tem.
+
+## Entregas
+
+1. Verificações determinísticas no domínio e caso de uso que lista achados de
+   um artefato; CLI `review checks NOVEL CHAPTER`.
+2. Avaliação das regras contra o conjunto aprovado; CLI `review evaluate NOVEL`
+   com precisão e cobertura por regra.
+3. Painel de achados na página do capítulo, com aplicar e dispensar e o log de
+   decisões.
+   Implementado: o painel carrega à parte e verifica a working copy salva (ou
+   o draft); aplicar edita o editor e só o autosave grava; um trecho que não
+   está mais no offset nem é único não é aplicado; dispensas valem para a
+   mesma regra e o mesmo trecho no run.
+4. Revisor por LLM como job, somente se a avaliação mostrar lacunas que as
+   regras não cobrem.
+
+## Critérios de aceite
+
+- achados são reproduzíveis: mesmo artefato, bible e `checks_version` geram os
+  mesmos achados;
+- nenhum artefato existente é escrito ou alterado pelo revisor;
+- aplicar uma sugestão passa pela working copy com controle de versão;
+- achado obsoleto (trecho ausente) nunca é aplicado;
+- precisão e cobertura de cada regra são calculadas sobre os capítulos
+  aprovados reais antes de a regra aparecer na interface;
+- a página do capítulo continua utilizável no celular com o painel aberto.
+
+## Fora do escopo
+
+- aplicar sugestões sem ação humana;
+- alterar a bible automaticamente;
+- métricas de referência (BLEU, COMET) e LLM-as-judge para notas globais;
+- RAG ou embeddings.
 
 ---
 
@@ -515,6 +888,159 @@ Adicionar também migrações de banco a um teste em banco vazio.
 
 ---
 
+# Fase 11 — Importação do texto publicado
+
+## Motivação
+
+Nos capítulos 29 e 32 a maior parte das edições humanas foi feita no
+novels-site depois da aprovação: 16 e 18 trocas, contra 11 feitas na
+ferramenta. Métricas, avaliação do revisor e futuras decisões (revisor por LLM,
+RAG) medem só o artefato aprovado e por isso enxergam uma fração do trabalho
+real. A fase traz o texto publicado de volta como revisão do run que o
+exportou, sem mudar o fluxo de quem prefere editar no site.
+
+## Princípios
+
+- O texto publicado vira uma revisão imutável comum, com pai verificado; nada
+  existente é reescrito.
+- O run é o que tem aprovação atual para o capítulo, entre as identidades da
+  novel (incluindo `run_aliases`); com mais de um, nada é escolhido em silêncio.
+- Importar é idempotente: repetir não cria revisões duplicadas.
+- A fonte publicada é somente leitura: nada é escrito no checkout nem no
+  GitHub por esta fase.
+
+## Resolução
+
+Os dados reais desmentiram a ideia inicial de resolver pelo histórico de
+exportação: os capítulos 27–33 foram publicados à mão (PRs #5–#7 do
+novels-site) e o único evento de exportação aponta para um caminho antigo.
+Para cada capítulo com run aprovado da novel:
+
+1. o destino vem de `export_destination(novel, chapter, site_root)`;
+2. com mais de um run aprovado no capítulo, vira issue pedindo que se revogue
+   os demais; capítulos publicados sem run (1–26) nem entram na lista;
+3. o pai é o artefato aprovado atual (draft ou revisão), verificado pelo hash
+   da aprovação; falha de integridade vira issue do capítulo;
+4. o corpo publicado é o arquivo sem o bloco de front matter gerado pela
+   exportação, com finais de linha normalizados para `\n`.
+
+## Decisão por capítulo
+
+| Situação | Resultado |
+| --- | --- |
+| corpo igual ao artefato exportado | sem edições, nada é criado |
+| revisão com o mesmo conteúdo e o mesmo pai já existe | já importado, nada é criado |
+| corpo diferente | nova revisão, filha do artefato exportado |
+| arquivo ausente ou front matter inválido | issue do capítulo |
+
+A revisão importada recebe a nota `importado do novels-site` com o commit do
+checkout (`git rev-parse HEAD`) quando disponível, e é aprovada: a publicação
+já foi a decisão humana, e a aprovação passa a apontar para o texto que o
+leitor vê. Nenhum evento de exportação é criado, porque o arquivo não saiu da
+ferramenta. Uma working copy ativa não é tocada; a página avisa que existe
+revisão mais nova.
+
+## Efeito nas métricas e na avaliação
+
+Métricas e `review evaluate` passam a comparar o draft com o texto publicado
+sem mudança de código, porque leem o artefato aprovado. Ao fim da fase,
+`review evaluate gariben` é repetido e o resultado registrado aqui: hoje a
+regra `italic-style` mede 19% de precisão só por cegueira da avaliação, contra
+22 de 22 confirmações no texto publicado.
+
+## Interface
+
+- CLI `site import NOVEL [--chapter N] [--dry-run]`: lista por capítulo o
+  resultado da tabela acima e cria as revisões fora do `--dry-run`.
+- Web, na página do capítulo com `NOVEL_TRANSLATOR_SITE_ROOT` definido (ou,
+  após a entrega 4, com o token do GitHub): "Published text differs" com o
+  diff contra o artefato exportado e o botão "Import as revision".
+
+## Leitura pelo GitHub
+
+O fluxo real de publicação é a web no k3s abrindo PR no novels-site: os
+capítulos 35–44 saíram assim, e seus runs e aprovações existem só no volume
+do k3s. Lá não há checkout do site, então o painel nunca aparece e a CLI
+local não alcança esses runs. A entrega 4 lê o texto publicado do branch
+padrão do repositório pelo GitHub.
+
+- Porta `PublishedSource` na aplicação, com dois adaptadores: o checkout
+  (comportamento atual: `export_destination` e `git rev-parse HEAD`) e o
+  GitHub. O caso de uso recebe a fonte no lugar de `site_root`.
+- O caminho no repositório é o mesmo da publicação (`directory` +
+  `filename_template` do catálogo); vale só o branch padrão, ou seja, o que
+  o leitor vê. Edições feitas no PR antes do merge voltam quando o PR é
+  mergeado; PR aberto não é texto publicado.
+- Cada execução resolve uma vez o commit do branch padrão e lê todos os
+  arquivos nesse commit (não pelo nome do branch), para que conteúdo e nota
+  `Imported from novels-site at <commit>` correspondam mesmo se houver push
+  no meio.
+- Seleção da fonte: checkout se `NOVEL_TRANSLATOR_SITE_ROOT` estiver
+  definido; senão GitHub se houver `NOVEL_TRANSLATOR_GITHUB_TOKEN`; senão o
+  painel não aparece e a CLI pede uma das duas.
+- Somente `GET` na API; o token de publicação existente basta. Arquivo
+  inexistente (404) é issue "Not published"; falha de rede, limite de taxa
+  ou outra resposta HTTP degrada o painel para "unavailable" e vira issue na
+  CLI, sem 500.
+- Custo: o painel faz duas chamadas por abertura (commit do branch e
+  arquivo), carregado sob demanda como hoje; a CLI faz uma por capítulo
+  aprovado mais a do commit.
+
+## Entregas
+
+1. Caso de uso de importação com resolução pela aprovação atual,
+   idempotência e issues; CLI com `--dry-run`. Implementado; numa cópia dos
+   dados reais importou 27, 28, 29 e 32 (os mesmos capítulos editados após a
+   aprovação na investigação), repetir não gravou nada, e `review evaluate`
+   passou de 11 para 45 edições, com `italic-style` em 22/27 (81%) — os 5
+   restantes são do capítulo 34, ainda não publicado.
+2. Aviso, diff e importação na página do capítulo. Implementado: painel
+   "Published text" carregado sob demanda quando o host tem checkout do site;
+   mostra o diff aprovado × publicado e importa com um botão. Se a aprovação
+   voltou para o pai depois de uma importação, o botão reaprova a revisão já
+   importada, sem duplicar. Working copy ativa baseada em outro artefato
+   recebe aviso e não é tocada. No k3s o painel só aparece se o pod tiver o
+   checkout montado.
+3. Importação dos capítulos reais, nova avaliação do revisor e registro dos
+   números nesta fase. Feito em 2026-12-20 no workspace local, contra o
+   novels-site em `3ada19e`: importados 27, 28, 29 e 32; 30, 31, 33 e 34
+   inalterados; repetir não gravou nada (18 aprovações). `review evaluate
+   gariben`: 4 runs aprovados avaliáveis, 45 edições (eram 11), cobertura
+   87%; `italic-style` 22/27 confirmados (81%, eram 19%), 39 edições
+   cobertas. Os capítulos 35–44, publicados pela web, têm runs só no volume
+   do k3s e ficaram fora desta medição.
+4. Leitura pelo GitHub, em três passos:
+   1. porta `PublishedSource`, adaptadores de checkout e GitHub, CLI
+      `site import` usando o GitHub sem `--site-root`; testes com
+      `httpx.MockTransport` provando commit fixo, 404 como issue, falha HTTP
+      degradada e nenhuma requisição além de `GET`. Implementado: dry-run
+      real pelo GitHub no workspace local deu 27–33 inalterados e o 34 como
+      "Not published" (não está no `main`);
+   2. painel e importação na página do capítulo usando a fonte selecionada;
+      deploy no k3s e verificação no celular. Código implementado e
+      verificado localmente pelo GitHub (mobile; a nota da revisão importada
+      traz o commit do `main`); falta o deploy;
+   3. importação dos capítulos 35–44 no k3s (painel ou `site import` dentro
+      do pod), `review evaluate gariben` lá e registro dos números aqui.
+
+## Critérios de aceite
+
+- repetir a importação não cria revisões nem aprovações novas;
+- pelo GitHub, conteúdo e nota da revisão vêm do mesmo commit, e nenhuma
+  requisição de escrita é feita;
+- a revisão importada tem como pai exatamente o artefato exportado;
+- capítulo sem run, arquivo ausente ou artefato corrompido degrada sozinho e
+  aparece como issue;
+- o checkout do novels-site não é escrito;
+- CRLF e o front matter da exportação não geram revisão espúria.
+
+## Fora do escopo
+
+- capítulos publicados antes da ferramenta, sem run;
+- sincronizar no sentido inverso ou observar o repositório automaticamente;
+- importar edições de PRs ainda não mergeados;
+- importar em lote pela web (o lote fica na CLI, inclusive dentro do pod).
+
 # Ordem recomendada das entregas
 
 1. Workflow editorial e migração — issue #22.
@@ -525,8 +1051,11 @@ Adicionar também migrações de banco a um teste em banco vazio.
 6. Jobs persistentes e tradução pela web.
 7. Exportação/publicação via GitHub.
 8. Métricas editoriais e avaliações.
-9. Revisor automático.
-10. RAG somente se os dados demonstrarem necessidade.
+9. Tradução em lote pelo índice do Kakuyomu.
+10. Contexto do capítulo anterior.
+11. Revisor automático.
+12. Importação do texto publicado.
+13. RAG somente se os dados demonstrarem necessidade.
 
 # Definição de sucesso
 

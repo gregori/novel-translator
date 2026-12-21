@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -29,6 +30,10 @@ from novel_translator.application.catalog import (
     ListDashboard,
     ResolveChapter,
 )
+from novel_translator.application.episode_batch import (
+    EnqueueEpisodeBatch,
+    ListKakuyomuEpisodes,
+)
 from novel_translator.application.export import (
     ExportArtifact,
     ListExportHistory,
@@ -42,9 +47,15 @@ from novel_translator.application.jobs import (
     RequestJobCancellation,
     RetryTranslationJob,
 )
+from novel_translator.application.novel_metrics import NovelMetrics
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
+from novel_translator.application.published_import import ImportPublishedText
 from novel_translator.application.review import GetDiff, ListRevisions
+from novel_translator.application.review_checks import (
+    DismissFinding,
+    ReviewChecks,
+)
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -71,6 +82,11 @@ from novel_translator.infrastructure.github import GitHubSitePublisher
 from novel_translator.infrastructure.jobs import (
     SqlAlchemyTranslationJobRepository,
 )
+from novel_translator.infrastructure.kakuyomu import KakuyomuTableOfContents
+from novel_translator.infrastructure.published_sources import (
+    CheckoutPublishedSource,
+    GitHubPublishedSource,
+)
 from novel_translator.infrastructure.working_copies import (
     SqlAlchemyWorkingCopyRepository,
 )
@@ -82,7 +98,9 @@ from novel_translator.web.routes.translate import router as translate_router
 from novel_translator.web.services import Services
 from novel_translator.web.viewmodels import (
     diff_html,
+    format_duration,
     format_elapsed,
+    format_percent,
     format_timestamp,
     render_markdown,
     state_class,
@@ -117,6 +135,32 @@ def _publish_export(
     return PublishExport(workspace, registry, publisher)
 
 
+def _import_published(
+    registry: NovelRegistry,
+    workspace: Workspace,
+    site_root: Path | None,
+    github_token: str | None,
+) -> ImportPublishedText | None:
+    """Compare with the checkout when present, else with GitHub, else off."""
+    if site_root is not None:
+        source = CheckoutPublishedSource(registry, site_root)
+    elif github_token is not None:
+        source = GitHubPublishedSource(
+            registry, GitHubSitePublisher(github_token)
+        )
+    else:
+        return None
+    return ImportPublishedText(registry, workspace, source)
+
+
+def asset_version() -> str:
+    """Return a short hash of the app assets for cache busting."""
+    digest = hashlib.sha256()
+    for name in ("app.css", "app.js"):
+        digest.update((STATIC / name).read_bytes())
+    return digest.hexdigest()[:12]
+
+
 def _register_filters(templates: Jinja2Templates) -> None:
     """Expose presentation helpers to templates as Jinja filters."""
     templates.env.filters["state_label"] = state_label
@@ -125,6 +169,8 @@ def _register_filters(templates: Jinja2Templates) -> None:
     templates.env.filters["elapsed"] = format_elapsed
     templates.env.filters["markdown"] = render_markdown
     templates.env.filters["diff"] = diff_html
+    templates.env.filters["percent"] = format_percent
+    templates.env.filters["duration"] = format_duration
 
 
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -216,15 +262,22 @@ def create_app(
         os.environ.get("NOVEL_TRANSLATOR_AUTH_PASSWORD_HASH"),
         os.environ.get("NOVEL_TRANSLATOR_SESSION_SECRET"),
     )
+    list_chapters = ListChapters(registry, workspace, working_copies)
+    enqueue_translation = EnqueueTranslation(job_store)
+    list_episodes = ListKakuyomuEpisodes(
+        registry, KakuyomuTableOfContents(), list_chapters, job_store
+    )
+    checkout = Path(site_root).resolve() if site_root is not None else None
     services = Services(
         registry=registry,
         list_dashboard=ListDashboard(registry, workspace, working_copies),
-        list_chapters=ListChapters(registry, workspace, working_copies),
+        list_chapters=list_chapters,
         resolve_chapter=ResolveChapter(registry, workspace, working_copies),
         read_chapter_for_review=ReadChapterForReview(
             registry, workspace, working_copies
         ),
         list_revisions=ListRevisions(workspace),
+        novel_metrics=NovelMetrics(registry, workspace),
         get_diff=GetDiff(workspace),
         approve_artifact=ApproveArtifact(workspace),
         revoke_approval=RevokeApproval(workspace),
@@ -243,12 +296,21 @@ def create_app(
         create_revision_from_working_copy=CreateRevisionFromWorkingCopy(
             workspace, working_copies
         ),
-        enqueue_translation=EnqueueTranslation(job_store),
+        enqueue_translation=enqueue_translation,
         get_translation_job=GetTranslationJob(job_store),
         list_translation_jobs=ListTranslationJobs(job_store),
         cancel_translation_job=RequestJobCancellation(job_store),
         retry_translation_job=RetryTranslationJob(job_store),
-        site_root=Path(site_root).resolve() if site_root is not None else None,
+        list_episodes=list_episodes,
+        enqueue_episode_batch=EnqueueEpisodeBatch(
+            registry, list_episodes, enqueue_translation
+        ),
+        review_checks=ReviewChecks(registry, workspace),
+        dismiss_finding=DismissFinding(workspace),
+        import_published=_import_published(
+            registry, workspace, checkout, github_token
+        ),
+        site_root=checkout,
     )
     app = FastAPI(
         title="Novel Translator",
@@ -258,7 +320,10 @@ def create_app(
     )
     app.state.auth = auth
     app.state.services = services
-    templates = Jinja2Templates(directory=str(TEMPLATES))
+    assets = {"asset_version": asset_version()}
+    templates = Jinja2Templates(
+        directory=str(TEMPLATES), context_processors=[lambda _: assets]
+    )
     _register_filters(templates)
     app.state.templates = templates
     app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")

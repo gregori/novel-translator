@@ -151,14 +151,24 @@ class NovelRegistry:
                 f"Novel is not registered: {normalized or '<empty>'}."
             ) from error
 
-    def episode_url(self, novel_id: str, episode_id: str) -> str:
-        """Compose one Kakuyomu episode URL from the registered root."""
+    def _episode_root(self, novel_id: str) -> str:
         root = self.novel(novel_id).kakuyomu_episode_root
         if root is None:
             raise ValidationError(
                 f"Novel {novel_id.strip()} has no registered "
                 "kakuyomu_episode_root."
             )
+        return root
+
+    def kakuyomu_work_id(self, novel_id: str) -> str:
+        """Return the numeric Kakuyomu work ID of a registered novel."""
+        return (
+            self._episode_root(novel_id).split("/works/", 1)[1].split("/")[0]
+        )
+
+    def episode_url(self, novel_id: str, episode_id: str) -> str:
+        """Compose one Kakuyomu episode URL from the registered root."""
+        root = self._episode_root(novel_id)
         identifier = episode_id.strip()
         if _EPISODE_ID.fullmatch(identifier) is None:
             raise ValidationError("Episode identifier must be numeric.")
@@ -168,6 +178,13 @@ class NovelRegistry:
         """Return current and historical identities belonging to a novel."""
         novel = self.novel(novel_id)
         return frozenset((novel_id.strip(), *novel.run_aliases))
+
+    def novel_for_run(self, identity: str) -> str:
+        """Return the registered novel owning a run's recorded identity."""
+        for novel_id, config in self.config.novels.items():
+            if identity in (novel_id, *config.run_aliases):
+                return novel_id
+        raise ValidationError(f"No registered novel owns runs of {identity}.")
 
     def all_run_identities(self) -> frozenset[str]:
         """Return every identity any registered novel may claim."""
@@ -216,7 +233,7 @@ class NovelRegistry:
         self, novel_id: str, chapter: int, site_root: Path | None
     ) -> Path:
         """Resolve the destination inside an explicit site checkout."""
-        novel = self.novel(novel_id)
+        self.novel(novel_id)
         if site_root is None:
             raise ValidationError(
                 "Provide the novels-site checkout root (--site-root)."
@@ -226,8 +243,13 @@ class NovelRegistry:
             raise ValidationError(
                 f"The novels-site checkout root is not a directory: {root}."
             )
-        filename = novel.export.filename_template.format(chapter=chapter)
-        return root / novel.export.directory / filename
+        return root / self.site_path(novel_id, chapter)
+
+    def site_path(self, novel_id: str, chapter: int) -> str:
+        """Return the chapter path relative to the novels-site root."""
+        export = self.novel(novel_id).export
+        filename = export.filename_template.format(chapter=chapter)
+        return f"{export.directory.as_posix()}/{filename}"
 
     def reload(self) -> NovelRegistry:
         """Refresh this registry when the file moved since it last saw it."""

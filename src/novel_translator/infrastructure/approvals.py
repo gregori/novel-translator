@@ -44,6 +44,10 @@ class ApprovalRepository:
 
     def approval_events(self, run_id: str) -> list[dict[str, object]]:
         """Read append-only approval records for a run, without rewriting."""
+        return [raw for raw in self._events() if raw.get("run_id") == run_id]
+
+    def _events(self) -> list[dict[str, object]]:
+        """Read every approval record in append order."""
         path = self._storage.safe(Path("editorial") / "approvals.jsonl")
         if not path.exists():
             return []
@@ -52,12 +56,79 @@ class ApprovalRepository:
             for line in path.read_text(encoding="utf-8").splitlines():
                 loaded: object = json.loads(line)
                 if isinstance(loaded, dict):
-                    raw = cast(dict[str, object], loaded)
-                    if raw.get("run_id") == run_id:
-                        events.append(raw)
+                    events.append(cast(dict[str, object], loaded))
         except (OSError, UnicodeError, json.JSONDecodeError) as error:
             raise IntegrityError("Approval events are invalid.") from error
         return events
+
+    def current_approval(self, run_id: str) -> EditorialApproval | None:
+        """Return the most recently approved artifact still approved."""
+        return self._current(self.approval_events(run_id)).get(run_id)
+
+    def current_approvals(self) -> dict[str, EditorialApproval]:
+        """Return each run's current approval, reading events once."""
+        return self._current(self._events())
+
+    @classmethod
+    def _current(
+        cls, events: list[dict[str, object]]
+    ) -> dict[str, EditorialApproval]:
+        """Pick, per run, the latest approval whose artifact is approved."""
+        latest: dict[tuple[str, ArtifactKey], tuple[int, EditorialApproval]]
+        latest = {}
+        for index, raw in enumerate(events):
+            run_id = raw.get("run_id")
+            if not isinstance(run_id, str):
+                continue
+            event = cls._as_editorial(run_id, raw)
+            if event is not None:
+                key = (
+                    event.artifact_kind,
+                    event.artifact_id,
+                    event.content_hash,
+                )
+                latest[(run_id, key)] = (index, event)
+        current: dict[str, tuple[int, EditorialApproval]] = {}
+        for index, event in latest.values():
+            best = current.get(event.run_id)
+            if event.approved and (best is None or index > best[0]):
+                current[event.run_id] = (index, event)
+        return {run_id: event for run_id, (_, event) in current.items()}
+
+    @classmethod
+    def _as_editorial(
+        cls, run_id: str, raw: dict[str, object]
+    ) -> EditorialApproval | None:
+        """Normalize one v1 or v2 approval record, or None if unusable."""
+        if raw.get("schema_version") == 2:
+            key = cls._v2_key(
+                raw.get("artifact_kind"),
+                raw.get("artifact_id"),
+                raw.get("content_hash"),
+            )
+            version = 2
+        else:
+            draft_hash = raw.get("draft_hash")
+            key = (
+                (ArtifactKind.GENERATED_DRAFT, None, draft_hash)
+                if isinstance(draft_hash, str)
+                else None
+            )
+            version = 1
+        if key is None:
+            return None
+        timestamp = raw.get("timestamp")
+        if not isinstance(timestamp, str):
+            raise IntegrityError("Approval event timestamp is invalid.")
+        return EditorialApproval(
+            schema_version=version,
+            run_id=run_id,
+            artifact_kind=key[0],
+            artifact_id=key[1],
+            content_hash=key[2],
+            approved=bool(raw.get("approved")),
+            timestamp=timestamp,
+        )
 
     def is_approved(self, run_id: str, draft_hash: str) -> bool:
         """Return the latest matching approval decision for a run and hash."""

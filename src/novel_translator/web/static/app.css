@@ -606,6 +606,59 @@ select {
   padding-top: 0.4rem;
 }
 
+/* ---------- Metrics ---------- */
+
+.metric-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.8rem;
+}
+
+.metric-value {
+  display: block;
+  font-family: var(--font-read);
+  font-size: 1.5rem;
+  color: var(--indigo-deep);
+}
+
+.metric-label {
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  padding: 0;
+}
+
+.metrics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.metrics-table th,
+.metrics-table td {
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.metrics-table th {
+  color: var(--ink-faint);
+  font-weight: 500;
+}
+
+.metrics-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.metrics-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 /* ---------- Details / technical ---------- */
 
 details.tech {
@@ -807,7 +860,7 @@ form.card input[type="radio"] {
   flex-shrink: 0;
 }
 
-form.card input[type="file"] {
+input[type="file"] {
   max-width: 100%;
 }
 
@@ -823,4 +876,16 @@ form.card select {
   .masthead .tagline {
     display: none;
   }
+}
+
+.finding-change {
+  overflow-wrap: anywhere;
+  margin: 0.25rem 0;
+}
+.finding-change del {
+  color: var(--vermilion);
+}
+.finding-change ins {
+  color: var(--ok);
+  text-decoration: none;
 }

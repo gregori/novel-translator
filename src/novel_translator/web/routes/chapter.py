@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 from dataclasses import dataclass
+from typing import cast
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -66,6 +67,27 @@ class ChapterView:
     urls: dict[str, str]
 
 
+def previous_chapter_rows(value: object) -> list[tuple[str, str]]:
+    """Describe the previous-chapter context recorded by a run."""
+    if not isinstance(value, dict):
+        return []
+    data = cast(dict[str, object], value)
+    absence = data.get("absence")
+    chapter = data.get("chapter")
+    if absence is None:
+        origin = f"chapter {chapter}: {data.get('artifact_kind')}"
+    elif absence == "integrity":
+        origin = f"chapter {chapter}: not used, integrity check failed"
+    else:
+        origin = f"chapter {chapter}: none available"
+    rows = [("previous_chapter_context", origin)]
+    for key in ("run_id", "artifact_id", "artifact_hash", "context_hash"):
+        item = data.get(key)
+        if item:
+            rows.append((f"previous_{key}", str(item)))
+    return rows
+
+
 def technical_rows(
     run_id: str | None,
     details: dict[str, object],
@@ -86,6 +108,7 @@ def technical_rows(
             rows.append((key, format_timestamp(value)))
         else:
             rows.append((key, str(value)))
+    rows.extend(previous_chapter_rows(details.get("previous_chapter")))
     if copy is not None:
         rows.extend(
             (
@@ -215,6 +238,7 @@ def chapter_page(
             "flash": FLASH_MESSAGES.get(flash_key) if flash_key else None,
             "last_export": last_export,
             "export_enabled": services.site_root is not None,
+            "published_enabled": services.import_published is not None,
             "export_repository": export_config.repository,
             "export_path": (
                 f"{export_config.directory.as_posix()}/"

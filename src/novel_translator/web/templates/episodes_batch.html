@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Batch queued — {{ title }} — Novel Translator{% endblock %}
+{% block content %}
+<h1>Batch queued</h1>
+<p class="subtitle"><a href="/novels/{{ novel }}">{{ title }}</a> · {{ result.enqueued|length }} queued, {{ result.skipped|length }} skipped</p>
+
+{% if result.enqueued %}
+<div class="card">
+  <h2>Queued</h2>
+  <ul class="listing">
+    {% for chapter in result.enqueued %}
+    <li class="row"><div class="grow">Chapter {{ chapter }}</div><a href="/translate/jobs/{{ result.job_ids[loop.index0] }}">Follow job</a></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if result.skipped %}
+<div class="card">
+  <h2>Skipped</h2>
+  <ul class="listing">
+    {% for item in result.skipped %}
+    <li class="row"><div class="grow">Chapter {{ item.chapter }}</div><span class="muted">{{ item.reason }}</span></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<p class="hint"><a href="/translate/jobs">Recent translation jobs</a> · <a href="/novels/{{ novel }}/episodes">Back to episodes</a></p>
+{% endblock %}

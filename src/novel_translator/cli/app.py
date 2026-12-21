@@ -1,9 +1,11 @@
 """Command-line entry point for the Novel Translator workflow."""
 
+import io
 import json
+import sys
 from dataclasses import asdict
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 import typer
 from dotenv import load_dotenv
@@ -12,6 +14,11 @@ from novel_translator.application.approve import (
     ApproveArtifact,
     ArtifactApprovalInput,
     RevokeApproval,
+)
+from novel_translator.application.bible_candidates import (
+    DEFAULT_MIN_CHAPTERS,
+    BibleCandidatesInput,
+    ListBibleCandidates,
 )
 from novel_translator.application.bundles import (
     ExportRunBundle,
@@ -26,11 +33,28 @@ from novel_translator.application.catalog import (
     ResolveChapter,
     ResolveChapterInput,
 )
+from novel_translator.application.episode_batch import (
+    EnqueueBatchInput,
+    EnqueueEpisodeBatch,
+    EpisodeEntry,
+    ListEpisodesInput,
+    ListKakuyomuEpisodes,
+)
+from novel_translator.application.evaluation_dataset import (
+    EvaluationDatasetInput,
+    ExportEvaluationDataset,
+)
 from novel_translator.application.export import (
     ExportArtifact,
     ExportArtifactInput,
 )
 from novel_translator.application.inspect import GetChapter, GetChapterInput
+from novel_translator.application.jobs import EnqueueTranslation
+from novel_translator.application.metrics import (
+    ChapterEditMetrics,
+    ChapterEditMetricsInput,
+    ChapterEditMetricsResult,
+)
 from novel_translator.application.novels import (
     RegisterNovel,
     RegisterNovelInput,
@@ -40,9 +64,18 @@ from novel_translator.application.prepare import (
     PrepareTranslation,
     PrepareTranslationInput,
 )
+from novel_translator.application.previous_chapter import (
+    PreviousChapterInput,
+    ResolvePreviousChapter,
+)
 from novel_translator.application.publish import (
     PublishExport,
     PublishExportInput,
+)
+from novel_translator.application.published_import import (
+    ImportPublishedInput,
+    ImportPublishedText,
+    PublishedSource,
 )
 from novel_translator.application.review import (
     CreateRevision,
@@ -54,22 +87,40 @@ from novel_translator.application.review import (
     MigrateLegacyDraft,
     MigrateLegacyDraftInput,
 )
+from novel_translator.application.review_checks import (
+    ReviewChecks,
+    ReviewChecksInput,
+)
+from novel_translator.application.review_evaluation import (
+    EvaluateReviewChecks,
+    ReviewEvaluationInput,
+)
 from novel_translator.application.translate import (
     StartTranslation,
     StartTranslationInput,
 )
+from novel_translator.domain.bible_signals import BibleSignals
 from novel_translator.domain.errors import (
     NovelTranslatorError,
     ValidationError,
 )
-from novel_translator.domain.models import ChapterIdentity
-from novel_translator.infrastructure.catalog import load_catalog
+from novel_translator.domain.models import ArtifactKind, ChapterIdentity
+from novel_translator.domain.review_checks import Finding
+from novel_translator.infrastructure.catalog import NovelRegistry, load_catalog
 from novel_translator.infrastructure.database import Database
 from novel_translator.infrastructure.export import FilesystemArtifactWriter
 from novel_translator.infrastructure.github import GitHubSitePublisher
+from novel_translator.infrastructure.jobs import (
+    SqlAlchemyTranslationJobRepository,
+)
+from novel_translator.infrastructure.kakuyomu import KakuyomuTableOfContents
 from novel_translator.infrastructure.providers import (
     OpenCodeGoConfig,
     resolve_provider,
+)
+from novel_translator.infrastructure.published_sources import (
+    CheckoutPublishedSource,
+    GitHubPublishedSource,
 )
 from novel_translator.infrastructure.source import (
     load_bible,
@@ -95,13 +146,34 @@ def fail(error: NovelTranslatorError) -> NoReturn:
     raise typer.Exit(2)
 
 
+def _database(workspace: Path) -> Database:
+    """Open the workspace database, migrating as needed."""
+    database = Database(str(workspace / "working-copies.sqlite"))
+    database.prepare()
+    return database
+
+
 def _working_copies(
     workspace: Path,
 ) -> SqlAlchemyWorkingCopyRepository:
     """Open the workspace's working copy store, migrating as needed."""
-    database = Database(str(workspace / "working-copies.sqlite"))
-    database.prepare()
-    return SqlAlchemyWorkingCopyRepository(database)
+    return SqlAlchemyWorkingCopyRepository(_database(workspace))
+
+
+def _list_episodes(config: Path, workspace: Path) -> ListKakuyomuEpisodes:
+    """Compose the Kakuyomu episode listing over the workspace stores."""
+    registry = load_catalog(config)
+    database = _database(workspace)
+    return ListKakuyomuEpisodes(
+        registry,
+        KakuyomuTableOfContents(),
+        ListChapters(
+            registry,
+            Workspace(workspace),
+            SqlAlchemyWorkingCopyRepository(database),
+        ),
+        SqlAlchemyTranslationJobRepository(database),
+    )
 
 
 def resolve_run_id(
@@ -296,7 +368,8 @@ def translate(
 ) -> None:
     """Translate a registered chapter into an immutable draft."""
     try:
-        prepared = PrepareTranslation(load_catalog(config)).execute(
+        registry = load_catalog(config)
+        prepared = PrepareTranslation(registry).execute(
             PrepareTranslationInput(
                 novel=novel,
                 chapter=chapter,
@@ -315,16 +388,20 @@ def translate(
                 base_url, prepared.model, api_key, request_timeout
             ),
         )
-        result = StartTranslation(
-            Workspace(workspace),
-            selection.gateway,
-        ).execute(
+        store = Workspace(workspace)
+        previous = ResolvePreviousChapter(store).execute(
+            PreviousChapterInput(
+                registry.run_identities(prepared.novel), prepared.chapter
+            )
+        )
+        result = StartTranslation(store, selection.gateway).execute(
             StartTranslationInput(
                 identity=ChapterIdentity(prepared.novel, prepared.chapter),
                 source=read_source(prepared.source),
                 bible=load_bible(prepared.bible),
                 provider=selection.name,
                 model=selection.model,
+                previous_chapter=previous,
                 volume=prepared.volume,
                 progress=lambda index, total, attempt: typer.echo(
                     f"Translating segment {index}/{total} "
@@ -597,6 +674,386 @@ def diff_command(
         fail(error)
 
 
+metrics_app = typer.Typer(no_args_is_help=True)
+app.add_typer(metrics_app, name="metrics")
+
+
+def _format_duration(seconds: float) -> str:
+    """Render a non-negative duration as days, hours and minutes."""
+    minutes = int(max(seconds, 0) // 60)
+    days, minutes = divmod(minutes, 24 * 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{days}d {hours}h {minutes}m"
+
+
+def _render_metrics(result: ChapterEditMetricsResult) -> str:
+    """Render chapter edit metrics for everyday reading."""
+    counts = result.counts
+    approved = (
+        f"revision ({result.revision_count} in chain)"
+        if result.approved_kind is ArtifactKind.REVISION
+        else "generated draft"
+    )
+    return "\n".join(
+        [
+            f"Novel: {result.identity.novel}  "
+            f"Chapter: {result.identity.chapter}",
+            f"Model: {result.provider}/{result.model}  "
+            f"Prompt: {result.prompt_version}  "
+            f"Bible: {result.bible_version or '-'}",
+            f"Approved: {approved}",
+            f"Lines: +{counts.lines_added} -{counts.lines_removed} "
+            f"~{counts.lines_changed}",
+            f"Words changed: {counts.words_changed}/{counts.draft_words} "
+            f"({counts.edit_rate:.1%})",
+            "Time to approval: "
+            f"{_format_duration(result.seconds_to_approval)}",
+            *_render_signals(result.signals),
+        ]
+    )
+
+
+def _metrics_payload(result: ChapterEditMetricsResult) -> dict[str, Any]:
+    """Serialize metrics, including the derived edit rate."""
+    payload = asdict(result)
+    payload["counts"]["edit_rate"] = result.counts.edit_rate
+    return payload
+
+
+def _render_signals(signals: BibleSignals) -> list[str]:
+    """Render bible signals, listing only what changed."""
+    terms = signals.terms
+    lines = [
+        f"Terms in source: {len(terms)}  "
+        f"draft adherent: {sum(t.in_draft for t in terms)}  "
+        f"approved adherent: {sum(t.in_approved for t in terms)}"
+    ]
+    lines += [
+        f"  missed term: {t.source_term} -> {t.expected}"
+        f" (approved: {'yes' if t.in_approved else 'no'})"
+        for t in terms
+        if not t.in_draft
+    ]
+    changed = [
+        count
+        for count in (*signals.names, *signals.honorifics)
+        if count.draft != count.approved
+    ]
+    lines += [f"  {c.form}: {c.draft} -> {c.approved}" for c in changed]
+    lines += [
+        f"  substitution: {s.draft} -> {s.approved} (x{s.count})"
+        for s in signals.substitutions[:10]
+    ]
+    return lines
+
+
+review_app = typer.Typer(no_args_is_help=True)
+app.add_typer(review_app, name="review")
+
+
+def _render_finding(finding: Finding) -> str:
+    """Render one finding as a single readable line."""
+    where = f"line {finding.line}: " if finding.line is not None else ""
+    quote = f'"{finding.quote}" ' if finding.quote is not None else ""
+    if finding.suggestion is None:
+        hint = ""
+    elif finding.suggestion:
+        hint = f"-> {finding.suggestion} "
+    else:
+        hint = "-> remove "
+    return f"[{finding.rule}] {where}{quote}{hint}({finding.message})"
+
+
+@review_app.command("checks")
+def review_checks_command(
+    run_id: str | None = typer.Argument(None),
+    novel: str | None = typer.Option(None),
+    chapter: int | None = typer.Option(None, min=1),
+    run_choice: int | None = typer.Option(None, min=1),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """List deterministic review findings for a generated draft."""
+    try:
+        selected_run_id = resolve_run_id(
+            run_id, novel, chapter, run_choice, config, workspace
+        )
+        result = ReviewChecks(
+            load_catalog(config), Workspace(workspace)
+        ).execute(ReviewChecksInput(selected_run_id))
+    except NovelTranslatorError as error:
+        fail(error)
+    if json_output:
+        typer.echo(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+        return
+    typer.echo(
+        f"{result.identity.novel} chapter {result.identity.chapter} · "
+        f"checks v{result.checks_version} · "
+        f"{len(result.findings)} findings"
+    )
+    for finding in result.findings:
+        typer.echo(_render_finding(finding))
+
+
+def _ratio(value: float | None) -> str:
+    """Render an optional ratio as a percentage."""
+    return "—" if value is None else f"{value:.0%}"
+
+
+@review_app.command("evaluate")
+def review_evaluate_command(
+    novel: str = typer.Argument(...),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Measure each check against the edits in approved chapters."""
+    try:
+        result = EvaluateReviewChecks(
+            load_catalog(config), Workspace(workspace)
+        ).execute(ReviewEvaluationInput(novel))
+    except NovelTranslatorError as error:
+        fail(error)
+    if json_output:
+        payload = asdict(result)
+        payload["coverage"] = result.coverage
+        for rule, item in zip(payload["rules"], result.rules, strict=True):
+            rule["precision"] = item.precision
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    typer.echo(
+        f"checks v{result.checks_version} · {result.runs} approved runs · "
+        f"{result.edits} edits · coverage {_ratio(result.coverage)}"
+    )
+    for rule in result.rules:
+        typer.echo(
+            f"{rule.rule}: {rule.confirmed}/{rule.findings} confirmed "
+            f"(precision {_ratio(rule.precision)}), "
+            f"{rule.covered_edits} edits covered"
+        )
+    if not result.rules:
+        typer.echo("No findings on approved chapters.")
+    for issue in result.issues:
+        typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
+
+
+@metrics_app.command("chapter")
+def metrics_chapter_command(
+    run_id: str | None = typer.Argument(None),
+    novel: str | None = typer.Option(None),
+    chapter: int | None = typer.Option(None, min=1),
+    run_choice: int | None = typer.Option(None, min=1),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Show edits from the generated draft to the approved artifact."""
+    try:
+        selected_run_id = resolve_run_id(
+            run_id, novel, chapter, run_choice, config, workspace
+        )
+        result = ChapterEditMetrics(Workspace(workspace)).execute(
+            ChapterEditMetricsInput(selected_run_id)
+        )
+    except NovelTranslatorError as error:
+        fail(error)
+    if json_output:
+        typer.echo(
+            json.dumps(_metrics_payload(result), ensure_ascii=False, indent=2)
+        )
+    else:
+        typer.echo(_render_metrics(result))
+
+
+@metrics_app.command("candidates")
+def metrics_candidates_command(
+    novel: str = typer.Argument(...),
+    min_chapters: int = typer.Option(DEFAULT_MIN_CHAPTERS, min=1),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """List reviewer substitutions recurring across approved chapters."""
+    try:
+        result = ListBibleCandidates(
+            load_catalog(config), Workspace(workspace)
+        ).execute(BibleCandidatesInput(novel, min_chapters))
+    except NovelTranslatorError as error:
+        fail(error)
+    if json_output:
+        typer.echo(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+        return
+    typer.echo(f"Approved runs measured: {result.measured_runs}")
+    for candidate in result.candidates:
+        chapters = ", ".join(str(c) for c in candidate.chapters)
+        typer.echo(
+            f"{candidate.draft} -> {candidate.approved} (chapters {chapters})"
+        )
+    if not result.candidates:
+        typer.echo("No recurring substitutions.")
+    for issue in result.issues:
+        typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
+
+
+@metrics_app.command("export")
+def metrics_export_command(
+    novel: str = typer.Argument(...),
+    output: Path = typer.Option(..., dir_okay=False),
+    overwrite: bool = typer.Option(False),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+) -> None:
+    """Write one JSONL evaluation record per approved, measurable run."""
+    if output.exists() and not overwrite:
+        fail(ValidationError(f"{output} exists; pass --overwrite."))
+    try:
+        result = ExportEvaluationDataset(
+            load_catalog(config), Workspace(workspace)
+        ).execute(EvaluationDatasetInput(novel))
+    except NovelTranslatorError as error:
+        fail(error)
+    lines = [
+        json.dumps(
+            {**asdict(record), "metrics": _metrics_payload(record.metrics)},
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        for record in result.records
+    ]
+    partial = output.with_name(output.name + ".partial")
+    with partial.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.writelines(line + "\n" for line in lines)
+    partial.replace(output)
+    typer.echo(f"Records written: {len(lines)} -> {output}")
+    for issue in result.issues:
+        typer.echo(f"Issue: run {issue.run_id[:8]}: {issue.reason}", err=True)
+
+
+site_app = typer.Typer(no_args_is_help=True)
+app.add_typer(site_app, name="site")
+
+
+def _published_source(
+    registry: NovelRegistry, site_root: Path | None, github_token: str | None
+) -> PublishedSource:
+    """Prefer the local checkout; fall back to the default branch on GitHub."""
+    if site_root is not None:
+        return CheckoutPublishedSource(registry, site_root)
+    if github_token:
+        return GitHubPublishedSource(
+            registry, GitHubSitePublisher(github_token)
+        )
+    fail(
+        ValidationError(
+            "Provide the novels-site checkout (--site-root) "
+            "or NOVEL_TRANSLATOR_GITHUB_TOKEN."
+        )
+    )
+
+
+@site_app.command("import")
+def site_import_command(
+    novel: str = typer.Argument(...),
+    chapter: int | None = typer.Option(None, min=1),
+    dry_run: bool = typer.Option(False, "--dry-run"),
+    site_root: Path | None = typer.Option(
+        None, "--site-root", envvar="NOVEL_TRANSLATOR_SITE_ROOT"
+    ),
+    github_token: str | None = typer.Option(
+        None, "--github-token", envvar="NOVEL_TRANSLATOR_GITHUB_TOKEN"
+    ),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+) -> None:
+    """Import published chapters that differ from their approved artifact.
+
+    Reads the local checkout when --site-root is given, else the default
+    branch on GitHub.
+    """
+    try:
+        registry = load_catalog(config)
+        source = _published_source(registry, site_root, github_token)
+        result = ImportPublishedText(
+            registry, Workspace(workspace), source
+        ).execute(ImportPublishedInput(novel, chapter, dry_run))
+    except NovelTranslatorError as error:
+        fail(error)
+    for item in result.chapters:
+        typer.echo(
+            f"chapter {item.chapter} ({item.run_id[:8]}): {item.outcome}"
+        )
+    if not result.chapters:
+        typer.echo("No approved chapters to compare.")
+    for issue in result.issues:
+        where = f"chapter {issue.chapter}" if issue.chapter else "run"
+        typer.echo(f"Issue: {where}: {issue.reason}", err=True)
+
+
+kakuyomu_app = typer.Typer(no_args_is_help=True)
+app.add_typer(kakuyomu_app, name="kakuyomu")
+
+
+def _episode_status(entry: EpisodeEntry) -> str:
+    """Describe an episode's local state in one word or phrase."""
+    if entry.chapter is None:
+        return "special (not batchable)"
+    if entry.queued:
+        return "queued"
+    if entry.state is None:
+        return "new"
+    return entry.state.value.replace("_", " ")
+
+
+@kakuyomu_app.command("episodes")
+def kakuyomu_episodes_command(
+    novel: str = typer.Argument(...),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+) -> None:
+    """List the novel's Kakuyomu episodes with their local state."""
+    try:
+        entries = _list_episodes(config, workspace).execute(
+            ListEpisodesInput(novel)
+        )
+    except NovelTranslatorError as error:
+        fail(error)
+    for entry in entries:
+        number = str(entry.chapter) if entry.chapter else "-"
+        typer.echo(
+            f"{number:>4}  {entry.episode.published_at[:10]}  "
+            f"{_episode_status(entry):<24}  {entry.episode.title}"
+        )
+
+
+@app.command("translate-batch")
+def translate_batch_command(
+    novel: str = typer.Option(...),
+    first: int = typer.Option(..., "--from", min=1),
+    last: int = typer.Option(..., "--to", min=1),
+    config: Path = typer.Option(Path("novels.yaml")),
+    workspace: Path = typer.Option(Path(".novel-translator")),
+) -> None:
+    """Queue Kakuyomu episode translations for a chapter range."""
+    try:
+        registry = load_catalog(config)
+        database = _database(workspace)
+        jobs = SqlAlchemyTranslationJobRepository(database)
+        result = EnqueueEpisodeBatch(
+            registry,
+            _list_episodes(config, workspace),
+            EnqueueTranslation(jobs),
+        ).execute(EnqueueBatchInput(novel, first, last))
+    except NovelTranslatorError as error:
+        fail(error)
+    for chapter in result.enqueued:
+        typer.echo(f"Queued chapter {chapter}")
+    for item in result.skipped:
+        typer.echo(f"Skipped chapter {item.chapter}: {item.reason}")
+    if result.enqueued:
+        typer.echo("Run novel-translator-worker to process the queue.")
+
+
 bundle_app = typer.Typer(no_args_is_help=True)
 app.add_typer(bundle_app, name="bundle")
 
@@ -696,6 +1153,9 @@ def migrate_legacy_draft_command(
 
 
 def main() -> None:
-    """Run the CLI application."""
+    """Run the CLI application with UTF-8 output, even when redirected."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     load_environment()
     app()

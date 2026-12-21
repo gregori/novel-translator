@@ -124,6 +124,18 @@ Criar uma revisão congela o conteúdo e seu parent exato; o `draft.md` original
 nunca é modificado. Timestamps técnicos são exibidos explicitamente em UTC.
 
 
+## Tradução em lote pelo Kakuyomu
+
+Para novels com `kakuyomu_episode_root`, a aplicação lê o índice da obra e numera os capítulos pelo título `第N話`; episódios especiais sem número nunca entram no lote.
+
+```powershell
+novel-translator kakuyomu episodes gariben
+novel-translator translate-batch --novel gariben --from 35 --to 40
+novel-translator-worker
+```
+
+Na web, a página **Kakuyomu episodes** da novel lista o índice e enfileira um intervalo. `translate-batch` enfileira um job por capítulo novo (até 20 por pedido) e pula capítulos já traduzidos ou na fila; o worker processa a fila um capítulo por vez.
+
 ## Revisão editorial
 
 Nunca edite `draft.md` diretamente: ele é a saída imutável do modelo e seu hash é validado antes de aprovar ou exportar. Para editar um capítulo, crie uma revisão completa e imutável:
@@ -145,6 +157,49 @@ novel-translator migrate-legacy-draft RUN_ID --as-published --note "Published ch
 ```
 
 Quando o hash de `draft.md` divergir de `draft.sha256`, o conteúdo gerado original é marcado como indisponível. O sistema não o reconstrói e diffs históricos contra ele não podem ser calculados. Execute a migração uma vez para cada run publicado dos capítulos 27–31 listado na issue #22.
+
+## Texto publicado de volta
+
+Edições feitas direto no novels-site depois da aprovação voltam como revisão aprovada do run. A fonte é o checkout local (`--site-root`) ou, sem ele, o branch padrão no GitHub com `NOVEL_TRANSLATOR_GITHUB_TOKEN`:
+
+```bash
+novel-translator site import gariben --site-root ../novels-site --dry-run
+```
+
+Sem `--dry-run`, cada capítulo cujo texto publicado difere do artefato aprovado vira uma revisão filha dele, já aprovada. Repetir não cria nada; o checkout do site não é alterado.
+
+Na web, com checkout do site ou token do GitHub configurado, a página do capítulo mostra o diff entre o artefato aprovado e o texto publicado, com o botão "Import as revision".
+
+## Verificações automáticas
+
+Antes da revisão humana, `review checks` aponta problemas prováveis no draft gerado: termo da bible ausente, nome em ordem invertida, japonês remanescente, itálico com `*` (o site usa `_`), parágrafo repetido, draft curto demais e substituições que o revisor já fez em pelo menos três outros capítulos. Os achados são sugestões; nada é alterado.
+
+```powershell
+novel-translator review checks --novel gariben --chapter 35
+```
+
+Na web, a página do capítulo mostra os achados da working copy salva (ou do draft). "Apply" altera o editor e o autosave grava; "Dismiss" registra a decisão em `editorial/review_decisions.jsonl` e oculta o achado.
+
+`review evaluate NOVEL` repete as verificações nos capítulos aprovados e mostra, por regra, a precisão (achados confirmados por edições humanas) e a cobertura das edições. Cada capítulo é avaliado só com o histórico dos outros.
+
+## Métricas editoriais
+
+Mede o trabalho editorial entre o draft gerado e o artefato aprovado vigente (linhas, palavras, taxa de edição, revisões e tempo até a aprovação), sem alterar o workspace:
+
+```powershell
+novel-translator metrics chapter --novel gariben --chapter 29
+novel-translator metrics chapter --novel gariben --chapter 29 --json
+novel-translator metrics candidates gariben --min-chapters 3
+novel-translator metrics export gariben --output gariben-eval.jsonl
+```
+
+`metrics chapter` também mostra sinais da translation bible do run: aderência terminológica (termos presentes no source, com a forma esperada antes de qualquer explicação entre parênteses), contagem de nomes e aliases, honoríficos e substituições curtas feitas na revisão. `metrics candidates` lista substituições repetidas em vários capítulos aprovados como candidatas a entrada na bible; a bible nunca é alterada automaticamente.
+
+Na web, a página **Metrics** de cada novel (link no dashboard e na página da novel) resume a taxa de edição, a aderência terminológica e o tempo até a aprovação por modelo e versão de prompt, com uma tabela por capítulo.
+
+`metrics export` grava um JSONL com um registro por run aprovado (source, draft, texto aprovado, métricas e hashes verificáveis), base para comparar modelos e prompts fora da aplicação; um arquivo existente só é substituído com `--overwrite`.
+
+Runs sem draft gerado íntegro (legados migrados) não têm métricas.
 
 ## Proveniência dos prompts
 

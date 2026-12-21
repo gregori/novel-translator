@@ -24,6 +24,9 @@ from novel_translator.application.prepare import (
     PrepareTranslation,
     PrepareTranslationInput,
 )
+from novel_translator.application.previous_chapter import (
+    PreviousChapterContext,
+)
 from novel_translator.application.review import (
     CreateRevision,
     CreateRevisionInput,
@@ -36,6 +39,7 @@ from novel_translator.domain.errors import ValidationError
 from novel_translator.domain.models import (
     ChapterIdentity,
     ChapterState,
+    ContextAbsence,
     RunEntryError,
 )
 from novel_translator.domain.translation import (
@@ -120,6 +124,7 @@ def start_run(
                 TranslationBible.model_validate({"title": "Test Novel"}),
                 "fake",
                 "test-model",
+                PreviousChapterContext("", absence=ContextAbsence.NONE),
             )
         )
         .run_id

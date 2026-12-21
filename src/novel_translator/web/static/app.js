@@ -371,6 +371,46 @@
     }
   });
 
+  /* ---------- Reviewer findings ---------- */
+
+  function findingOffset(text, quote, start) {
+    if (start !== "" && text.substr(Number(start), quote.length) === quote) {
+      return Number(start);
+    }
+    var first = text.indexOf(quote);
+    if (first === -1 || text.indexOf(quote, first + 1) !== -1) return -1;
+    return first;
+  }
+
+  /* Apply edits the textarea like typing does, so autosave and its
+     version and conflict checks stay the only path to the server. */
+  function applyFinding(button) {
+    var row = button.closest("[data-quote]");
+    var editor = document.querySelector(
+      "[data-editor-root] textarea[name=content]"
+    );
+    var status = row.querySelector("[data-apply-status]");
+    if (!editor) return;
+    var quote = row.dataset.quote;
+    var at = findingOffset(editor.value, quote, row.dataset.start);
+    if (at === -1) {
+      status.textContent = "The text changed here — refresh the findings.";
+      return;
+    }
+    editor.value =
+      editor.value.slice(0, at) +
+      row.dataset.suggestion +
+      editor.value.slice(at + quote.length);
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+    button.disabled = true;
+    status.textContent = "Applied to the editor; autosave will store it.";
+  }
+
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-apply-finding]");
+    if (button) applyFinding(button);
+  });
+
   /* Delegated copy survives every preview swap. */
   document.addEventListener("click", function (event) {
     var button = event.target.closest("#export-copy-btn");

@@ -5,6 +5,9 @@ from pathlib import Path
 import pytest
 
 from novel_translator.application.inspect import GetChapter, GetChapterInput
+from novel_translator.application.previous_chapter import (
+    PreviousChapterContext,
+)
 from novel_translator.application.review import (
     CreateRevision,
     CreateRevisionInput,
@@ -14,7 +17,7 @@ from novel_translator.application.translate import (
     StartTranslationInput,
 )
 from novel_translator.domain.errors import ValidationError
-from novel_translator.domain.models import ChapterIdentity
+from novel_translator.domain.models import ChapterIdentity, ContextAbsence
 from novel_translator.domain.translation import (
     SourceDocument,
     TranslationBible,
@@ -43,6 +46,7 @@ def start_run(
                 TranslationBible.model_validate({"title": "Novel"}),
                 "fake",
                 "fake-model",
+                PreviousChapterContext("", absence=ContextAbsence.NONE),
             )
         )
         .run_id

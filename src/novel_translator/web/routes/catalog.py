@@ -66,6 +66,8 @@ def novel_page(
         "query": chapter_filter.query,
         "state": state,
         "issues": catalog.issues,
+        "kakuyomu": services.registry.novel(novel).kakuyomu_episode_root
+        is not None,
     }
     template = (
         "partials/chapter_list.html"

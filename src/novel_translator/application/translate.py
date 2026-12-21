@@ -8,6 +8,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from novel_translator.application.previous_chapter import (
+    PreviousChapterContext,
+)
 from novel_translator.domain.errors import (
     TransientProviderError,
     ValidationError,
@@ -50,6 +53,7 @@ class StartTranslationInput:
     bible: TranslationBible
     provider: str
     model: str
+    previous_chapter: PreviousChapterContext
     volume: int | None = None
     segment_limit: int = DEFAULT_SEGMENT_LIMIT
     progress: Callable[[int, int, int], None] | None = None
@@ -98,6 +102,9 @@ class StartTranslation:
             bible_version=request.bible.version,
             volume=request.volume,
             source_title=request.source.extracted_title,
+            previous_chapter=request.previous_chapter.provenance(
+                request.identity.chapter
+            ),
         )
         self._workspace.runs.create_run(record, request.source, request.bible)
         phase = RunPhase.TRANSLATION
@@ -113,6 +120,12 @@ class StartTranslation:
                 current_segment = index
                 current_attempt = None
                 continuity_context = ""
+                if index == 1 and request.previous_chapter.text:
+                    continuity_context = (
+                        "\n\nEnding of the previous chapter for "
+                        "continuity only; do not translate or repeat it:\n"
+                        f"{request.previous_chapter.text}"
+                    )
                 if previous_translation:
                     tail = previous_translation[
                         -PREVIOUS_TRANSLATION_CONTEXT_CHARS:

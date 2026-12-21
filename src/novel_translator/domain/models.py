@@ -60,6 +60,7 @@ class RevisionKind(StrEnum):
 
     MANUAL = "manual"
     LEGACY_PUBLISHED_SNAPSHOT = "legacy_published_snapshot"
+    PUBLISHED_IMPORT = "published_import"
 
 
 class RunEntryError(Enum):
@@ -125,6 +126,26 @@ class RunCatalog:
     issues: tuple[RunEntryIssue, ...]
 
 
+class ContextAbsence(StrEnum):
+    """Why a translation started without previous-chapter context."""
+
+    NONE = "none"
+    INTEGRITY = "integrity"
+
+
+@dataclass(frozen=True, slots=True)
+class PreviousChapterProvenance:
+    """Origin of the previous-chapter context given to a run, or why none."""
+
+    chapter: int
+    context_hash: str
+    run_id: str | None = None
+    artifact_kind: ArtifactKind | None = None
+    artifact_id: str | None = None
+    artifact_hash: str | None = None
+    absence: ContextAbsence | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class RunRecord:
     """Serializable audit record for one immutable translation run."""
@@ -147,6 +168,18 @@ class RunRecord:
     bible_version: str | None = None
     volume: int | None = None
     source_title: str | None = None
+    previous_chapter: PreviousChapterProvenance | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewDismissal:
+    """A reviewer's decision to hide one finding for a run."""
+
+    run_id: str
+    rule: str
+    target: str
+    checks_version: int
+    timestamp: str
 
 
 @dataclass(frozen=True, slots=True)

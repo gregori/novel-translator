@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Generator
+from contextlib import contextmanager
 from typing import cast
 
 import httpx
@@ -63,6 +65,23 @@ class GitHubSitePublisher:
 
     def read(self, *, repository: str, path: str) -> str | None:
         """Return the base branch file content, if it exists."""
+        with self._reading(repository) as session:
+            base = self._default_branch(session, repository)
+            return self._file_content(session, repository, path, base)
+
+    def head(self, *, repository: str) -> str:
+        """Return the commit sha at the head of the default branch."""
+        with self._reading(repository) as session:
+            base = self._default_branch(session, repository)
+            return self._branch_head(session, repository, base)
+
+    def read_at(self, *, repository: str, path: str, ref: str) -> str | None:
+        """Return one file content at a commit, if it exists there."""
+        with self._reading(repository) as session:
+            return self._file_content(session, repository, path, ref)
+
+    @contextmanager
+    def _reading(self, repository: str) -> Generator[httpx.Client]:
         _owner_of(repository)
         try:
             with httpx.Client(
@@ -71,8 +90,7 @@ class GitHubSitePublisher:
                 timeout=self._timeout,
                 transport=self._transport,
             ) as session:
-                base = self._default_branch(session, repository)
-                return self._file_content(session, repository, path, base)
+                yield session
         except httpx.HTTPError as error:
             raise PublicationError(
                 f"GitHub request failed ({type(error).__name__})."

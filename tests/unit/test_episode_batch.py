@@ -370,3 +370,38 @@ def test_concurrent_batches_create_one_job_per_chapter(
 
     chapters = sorted(job.chapter for job in fixture.jobs.list_recent())
     assert chapters == [1, 2, 3, 4]
+
+
+class _Links(HTMLParser):
+    """Collect the href of every link styled as a button."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.buttons: list[str] = []
+
+    def handle_starttag(
+        self, tag: str, attrs: list[tuple[str, str | None]]
+    ) -> None:
+        names = dict(attrs)
+        if tag == "a" and "btn" in (names.get("class") or "").split():
+            self.buttons.append(names.get("href") or "")
+
+
+def button_links(html: str) -> list[str]:
+    """Return the hrefs of button-styled links."""
+    parser = _Links()
+    parser.feed(html)
+    return parser.buttons
+
+
+def test_batch_is_reachable_from_novel_and_translate_pages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both pages offer a visible button to the Kakuyomu batch."""
+    client = web_client(tmp_path, monkeypatch)
+
+    novel = button_links(client.get("/novels/novel").text)
+    translate = button_links(client.get("/translate").text)
+
+    assert "/novels/novel/episodes" in novel
+    assert "/novels/novel/episodes" in translate

@@ -342,6 +342,12 @@ button:hover,
   color: #fff;
 }
 
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .btn-secondary,
 button.secondary {
   background: var(--paper-raised);

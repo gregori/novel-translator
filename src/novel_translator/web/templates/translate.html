@@ -3,6 +3,17 @@
 {% block content %}
 <h1>Translate</h1>
 <p class="subtitle">Start a translation in the background. You can close the browser; progress waits for you here.</p>
+{% set batchable = novels | selectattr("kakuyomu") | list %}
+{% if batchable %}
+<div class="card">
+  <p>Several chapters at once? Queue a batch from the Kakuyomu chapter index:</p>
+  <div class="toolbar">
+    {% for item in batchable %}
+    <a class="btn btn-secondary" href="/novels/{{ item.id }}/episodes">Batch: {{ item.title }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
 
 <form method="post" action="/translate" enctype="multipart/form-data" class="card form">
   <label for="novel">Novel</label>

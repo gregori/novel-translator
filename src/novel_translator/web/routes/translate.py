@@ -58,6 +58,7 @@ def _novel_defaults(services: Services) -> list[dict[str, object]]:
                 "provider": config.translation.provider,
                 "model": config.translation.model,
                 "volume": config.translation.default_volume,
+                "kakuyomu": config.kakuyomu_episode_root is not None,
             }
         )
     return sorted(novels, key=lambda item: str(item["id"]))

@@ -186,6 +186,9 @@ Python code **must** pass the quality gates listed in
   hand, so resolving runs by export would have imported nothing.
 - Idempotent imports use a deterministic artifact ID derived from run,
   parent hash and content hash; a found ID finishes the missing approval.
+- After an action succeeds, a re-run comparison reports the settled state
+  (`unchanged`), not the action's outcome: drive follow-up notices from
+  persisted facts such as hashes, never from the transient outcome.
 
 ## Self-learning
 

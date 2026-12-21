@@ -41,6 +41,7 @@ from novel_translator.application.jobs import (
 from novel_translator.application.novel_metrics import NovelMetrics
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
+from novel_translator.application.published_import import ImportPublishedText
 from novel_translator.application.review import GetDiff, ListRevisions
 from novel_translator.application.review_checks import (
     DismissFinding,
@@ -94,6 +95,7 @@ class Services:
     enqueue_episode_batch: EnqueueEpisodeBatch
     review_checks: ReviewChecks
     dismiss_finding: DismissFinding
+    import_published: ImportPublishedText
     site_root: Path | None
 
     def dashboard(self) -> DashboardCatalog:

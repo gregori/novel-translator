@@ -1,5 +1,6 @@
 """Bring chapters edited on the novels-site back as approved revisions."""
 
+import difflib
 from collections import defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
@@ -55,6 +56,8 @@ class PublishedChapter:
     run_id: str
     outcome: ImportOutcome
     revision_id: str | None = None
+    diff: str = ""
+    approved_hash: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,7 +143,12 @@ class ImportPublishedText:
             raise IntegrityError("The approved artifact hash does not match.")
         body = self._published(request, chapter)
         if same_text(body, artifact.content):
-            return PublishedChapter(chapter, run_id, ImportOutcome.UNCHANGED)
+            return PublishedChapter(
+                chapter,
+                run_id,
+                ImportOutcome.UNCHANGED,
+                approved_hash=artifact.content_hash,
+            )
         revision_id = import_revision_id(run_id, artifact.content_hash, body)
         existing = {
             r.revision_id
@@ -156,7 +164,10 @@ class ImportPublishedText:
             self._create(request, run_id, artifact, body, revision_id)
             self._approve(run_id, revision_id)
             outcome = ImportOutcome.IMPORTED
-        return PublishedChapter(chapter, run_id, outcome, revision_id)
+        diff = _diff(artifact.content, body)
+        return PublishedChapter(
+            chapter, run_id, outcome, revision_id, diff, artifact.content_hash
+        )
 
     def _published(self, request: ImportPublishedInput, chapter: int) -> str:
         path = self._registry.export_destination(
@@ -196,3 +207,14 @@ class ImportPublishedText:
             ApproveArtifact(self._workspace).execute(
                 ArtifactApprovalInput(run_id, revision_id)
             )
+
+
+def _diff(approved: str, published: str) -> str:
+    lines = difflib.unified_diff(
+        approved.strip("\n").splitlines(),
+        published.splitlines(),
+        fromfile="approved",
+        tofile="published",
+        lineterm="",
+    )
+    return "\n".join(lines)

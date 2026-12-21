@@ -78,6 +78,7 @@ def add_run(
         "provider": "opencode-go",
         "model": "model-a",
         "prompt_version": "v2",
+        "status": "draft_completed",
         "bible_hash": sha256_text(BIBLE.model_dump_json()),
         "source_hash": sha256_text(SOURCE),
         "timestamp": "2026-12-01T10:00:00+00:00",

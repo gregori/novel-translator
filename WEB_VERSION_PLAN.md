@@ -963,7 +963,13 @@ regra `italic-style` mede 19% de precisão só por cegueira da avaliação, cont
    aprovação na investigação), repetir não gravou nada, e `review evaluate`
    passou de 11 para 45 edições, com `italic-style` em 22/27 (81%) — os 5
    restantes são do capítulo 34, ainda não publicado.
-2. Aviso, diff e importação na página do capítulo.
+2. Aviso, diff e importação na página do capítulo. Implementado: painel
+   "Published text" carregado sob demanda quando o host tem checkout do site;
+   mostra o diff aprovado × publicado e importa com um botão. Se a aprovação
+   voltou para o pai depois de uma importação, o botão reaprova a revisão já
+   importada, sem duplicar. Working copy ativa baseada em outro artefato
+   recebe aviso e não é tocada. No k3s o painel só aparece se o pod tiver o
+   checkout montado.
 3. Importação dos capítulos reais, nova avaliação do revisor e registro dos
    números nesta fase.
 

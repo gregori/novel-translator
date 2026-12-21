@@ -10,6 +10,7 @@ from novel_translator.web.routes.episodes import router as episodes_router
 from novel_translator.web.routes.findings import router as findings_router
 from novel_translator.web.routes.metrics import router as metrics_router
 from novel_translator.web.routes.novels import router as novels_router
+from novel_translator.web.routes.published import router as published_router
 from novel_translator.web.routes.support import wants_partial
 from novel_translator.web.routes.working_copy import (
     router as working_copy_router,
@@ -23,6 +24,7 @@ router.include_router(episodes_router)
 router.include_router(chapter_router)
 router.include_router(working_copy_router)
 router.include_router(findings_router)
+router.include_router(published_router)
 router.include_router(actions_router)
 router.include_router(bundles_router)
 

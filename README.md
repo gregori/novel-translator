@@ -168,6 +168,8 @@ novel-translator site import gariben --site-root ../novels-site --dry-run
 
 Sem `--dry-run`, cada capítulo cujo texto publicado difere do artefato aprovado vira uma revisão filha dele, já aprovada. Repetir não cria nada; o checkout do site não é alterado.
 
+Na web, com `NOVEL_TRANSLATOR_SITE_ROOT` definido, a página do capítulo mostra o diff entre o artefato aprovado e o texto publicado, com o botão "Import as revision".
+
 ## Verificações automáticas
 
 Antes da revisão humana, `review checks` aponta problemas prováveis no draft gerado: termo da bible ausente, nome em ordem invertida, japonês remanescente, itálico com `*` (o site usa `_`), parágrafo repetido, draft curto demais e substituições que o revisor já fez em pelo menos três outros capítulos. Os achados são sugestões; nada é alterado.

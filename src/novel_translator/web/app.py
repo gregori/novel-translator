@@ -50,6 +50,7 @@ from novel_translator.application.jobs import (
 from novel_translator.application.novel_metrics import NovelMetrics
 from novel_translator.application.novels import RegisterNovel
 from novel_translator.application.publish import PublishExport
+from novel_translator.application.published_import import ImportPublishedText
 from novel_translator.application.review import GetDiff, ListRevisions
 from novel_translator.application.review_checks import (
     DismissFinding,
@@ -283,6 +284,7 @@ def create_app(
         ),
         review_checks=ReviewChecks(registry, workspace),
         dismiss_finding=DismissFinding(workspace),
+        import_published=ImportPublishedText(registry, workspace),
         site_root=Path(site_root).resolve() if site_root is not None else None,
     )
     app = FastAPI(

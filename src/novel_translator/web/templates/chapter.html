@@ -81,6 +81,14 @@
 </div>
 {% endif %}
 
+{% if export_enabled %}
+<h2>Published text</h2>
+<div id="published-panel" hx-get="{{ view.urls.published_url }}"
+     hx-trigger="load" hx-swap="outerHTML">
+  <p class="muted">Comparing…</p>
+</div>
+{% endif %}
+
 <h2>History</h2>
 <ul class="listing card">
   {% if has_draft %}

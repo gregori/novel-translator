@@ -30,6 +30,7 @@ FLASH_MESSAGES: dict[str, str] = {
     "published": "Publication pull request opened.",
     "bundle-imported": "Bundle imported and verified.",
     "already-published": "Already published — no new pull request needed.",
+    "published-imported": "Published text imported as the approved revision.",
 }
 
 
@@ -132,6 +133,8 @@ def chapter_urls(
         "publish_url": f"{base}/publish{suffix}",
         "findings_url": f"{base}/findings{suffix}",
         "dismiss_url": f"{base}/findings/dismiss{suffix}",
+        "published_url": f"{base}/published{suffix}",
+        "import_published_url": f"{base}/published/import",
     }
 
 

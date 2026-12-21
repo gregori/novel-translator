@@ -1,0 +1,31 @@
+<div id="published-panel" data-published>
+  {% if unavailable %}
+  <div class="empty">Published text unavailable.
+    <div class="hint">{{ unavailable }}</div>
+  </div>
+  {% elif issues %}
+  {% for issue in issues %}
+  <div class="notice error">{{ issue }}</div>
+  {% endfor %}
+  {% elif not found %}
+  <div class="empty">No approved artifact to compare.</div>
+  {% elif found.outcome.value == "unchanged" %}
+  <div class="empty">Published text matches the approved artifact.</div>
+  {% else %}
+  <div class="toolbar">
+    {% if found.outcome.value == "would import" %}
+    <span class="muted">Published text differs from the approved artifact.</span>
+    {% else %}
+    <span class="muted">Published text was imported before, but another artifact is approved now.</span>
+    {% endif %}
+    <form class="inline" method="post" action="{{ urls.import_published_url }}">
+      <input type="hidden" name="run_choice" value="{{ run_choice or '' }}">
+      <button class="btn-quiet">{{ "Import as revision" if found.outcome.value == "would import" else "Approve imported revision" }}</button>
+    </form>
+  </div>
+  <div class="diff" role="region" aria-label="Approved vs published">{{ diff|safe }}</div>
+  {% endif %}
+  {% if stale_copy %}
+  <div class="notice">Your working copy is based on another artifact than the approved one; it was not changed.</div>
+  {% endif %}
+</div>

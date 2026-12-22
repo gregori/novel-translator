@@ -30,6 +30,7 @@ from novel_translator.application.catalog import (
     ListDashboard,
     ResolveChapter,
 )
+from novel_translator.application.chapter_volume import CorrectVolume
 from novel_translator.application.episode_batch import (
     EnqueueEpisodeBatch,
     ListKakuyomuEpisodes,
@@ -288,6 +289,7 @@ def create_app(
         get_diff=GetDiff(workspace),
         approve_artifact=ApproveArtifact(workspace),
         revoke_approval=RevokeApproval(workspace),
+        correct_volume=CorrectVolume(workspace),
         export_artifact=ExportArtifact(workspace, FilesystemArtifactWriter()),
         preview_export=PreviewExport(workspace),
         list_export_history=ListExportHistory(workspace),

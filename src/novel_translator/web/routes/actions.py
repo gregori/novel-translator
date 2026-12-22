@@ -8,12 +8,17 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, Response
 
 from novel_translator.application.approve import ArtifactApprovalInput
+from novel_translator.application.chapter_volume import CorrectVolumeInput
 from novel_translator.application.export import (
     ExportArtifactInput,
     PreviewExportInput,
 )
 from novel_translator.application.publish import PublishExportInput
-from novel_translator.domain.errors import NovelTranslatorError
+from novel_translator.domain.errors import (
+    NovelTranslatorError,
+    ValidationError,
+)
+from novel_translator.web.routes.novels import parse_volume
 from novel_translator.web.routes.support import (
     parse_choice,
     redirect_done,
@@ -88,6 +93,30 @@ def revoke(
     return _approval(
         services, novel, chapter, run_choice, revision, approve=False
     )
+
+
+@router.post(
+    "/novels/{novel}/chapters/{chapter}/volume",
+    response_class=HTMLResponse,
+    name="volume",
+)
+def correct_volume(
+    request: Request,
+    novel: str,
+    chapter: int,
+    volume: Annotated[str, Form()] = "",
+    run_choice: Annotated[str | None, Form()] = None,
+) -> Response:
+    """Correct the volume exported with the selected run."""
+    services: Services = request.app.state.services
+    require_novel(services, novel)
+    choice = parse_choice(run_choice)
+    run_id = run_id_for(services, novel, chapter, choice)
+    number = parse_volume(volume)
+    if number is None:
+        raise ValidationError("Volume must be a positive number.")
+    services.correct_volume.execute(CorrectVolumeInput(run_id, number))
+    return redirect_done(novel, chapter, choice, "volume")
 
 
 @router.post(

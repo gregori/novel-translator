@@ -309,7 +309,11 @@ def test_episodes_page_lists_states_and_suggests_range(
 
     assert response.status_code == 200
     assert "記念ＳＳ" in response.text
-    assert input_values(response.text) == {"first": "2", "last": "4"}
+    assert input_values(response.text) == {
+        "first": "2",
+        "last": "4",
+        "volume": "2",
+    }
     assert "/novels/novel/chapters/1" in response.text
     assert "/novels/novel/episodes" in client.get("/novels/novel").text
 

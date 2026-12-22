@@ -16,6 +16,7 @@ from novel_translator.domain.translation import (
     extract_draft_title,
 )
 from novel_translator.infrastructure.filesystem import WorkspaceStorage
+from novel_translator.infrastructure.volumes import VolumeRepository
 
 
 def _safe_entry_name(name: str) -> str:
@@ -29,8 +30,11 @@ def _safe_entry_name(name: str) -> str:
 class RunReader:
     """Inspect persisted run metadata and immutable source content."""
 
-    def __init__(self, storage: WorkspaceStorage) -> None:
+    def __init__(
+        self, storage: WorkspaceStorage, volumes: VolumeRepository
+    ) -> None:
         self._storage = storage
+        self._volumes = volumes
 
     def draft(self, run_id: str) -> str:
         """Read the current immutable draft."""
@@ -54,7 +58,10 @@ class RunReader:
         return extract_draft_title(self.draft(run_id), chapter)
 
     def volume(self, run_id: str) -> int | None:
-        """Read the optional positive volume persisted with a run."""
+        """Read a run's corrected volume, else the one it recorded."""
+        corrected = self._volumes.corrected(run_id)
+        if corrected is not None:
+            return corrected
         path = self._storage.run_path(run_id, "run.json")
         payload = cast(
             dict[str, object], json.loads(path.read_text(encoding="utf-8"))
@@ -146,7 +153,10 @@ class RunReader:
     def inspect_run(
         self, run_id: str, include_draft: bool = False
     ) -> dict[str, object]:
-        """Read validated run metadata and optionally its draft."""
+        """Read validated run metadata and optionally its draft.
+
+        The volume reflects the latest correction, when there is one.
+        """
         try:
             serialized = self._storage.run_path(run_id, "run.json").read_text(
                 encoding="utf-8"
@@ -168,6 +178,9 @@ class RunReader:
             raise IntegrityError(
                 "Run metadata does not match the requested run ID."
             )
+        corrected = self._volumes.corrected(run_id)
+        if corrected is not None:
+            data["volume"] = corrected
         if include_draft:
             try:
                 data["draft"] = self._storage.run_path(

@@ -72,6 +72,7 @@ class ChapterView:
     revisions: tuple[RevisionView, ...]
     technical: tuple[tuple[str, str], ...]
     run_status: str
+    volume: object
     urls: dict[str, str]
 
 
@@ -239,6 +240,7 @@ def chapter_page(
             last_export,
         ),
         run_status=result.run_status,
+        volume=result.details.get("volume"),
         urls=chapter_urls(novel, chapter, result.run_choice),
     )
     has_draft = result.draft is not None

@@ -14,6 +14,7 @@ from novel_translator.application.episode_batch import (
     ListEpisodesInput,
 )
 from novel_translator.domain.errors import ValidationError
+from novel_translator.web.routes.novels import parse_volume
 from novel_translator.web.routes.support import require_novel
 from novel_translator.web.services import Services
 
@@ -55,6 +56,9 @@ def episodes_page(request: Request, novel: str) -> HTMLResponse:
             "entries": entries,
             "range": default_range(entries),
             "max_batch": MAX_BATCH_CHAPTERS,
+            "volume": services.registry.novel(
+                novel
+            ).translation.default_volume,
         },
     )
 
@@ -65,13 +69,17 @@ def enqueue_batch(
     novel: str,
     first: Annotated[str, Form()],
     last: Annotated[str, Form()],
+    volume: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
     """Enqueue one translation job per new chapter in the range."""
     services: Services = request.app.state.services
     require_novel(services, novel)
     result = services.enqueue_episode_batch.execute(
         EnqueueBatchInput(
-            novel, _chapter(first, "First"), _chapter(last, "Last")
+            novel,
+            _chapter(first, "First"),
+            _chapter(last, "Last"),
+            parse_volume(volume),
         )
     )
     return request.app.state.templates.TemplateResponse(

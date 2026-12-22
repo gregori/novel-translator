@@ -217,6 +217,13 @@ Python code **must** pass the quality gates listed in
 - Run `ruff format`/`ruff check --fix` on `src tests` only: on `.` ruff
   also rewrites Python blocks inside Markdown skills and docs.
 
+### Volume corrections
+
+- Correct a fact recorded in an immutable run with an append-only ledger
+  read over it (`editorial/volumes/<run_id>.jsonl`), never by editing
+  `run.json`. Keep one file per run, so damage hides one chapter, and add
+  the ledger to run bundles, or a sync silently restores the old value.
+
 ## Self-learning
 
 - After each defect or review finding, extract the reusable invariant, add a

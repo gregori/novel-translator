@@ -7,12 +7,18 @@
 <form method="post" action="/novels/{{ novel }}/episodes/batch" class="card form">
   <p class="muted">Queue a translation job for each new chapter in the range (at most {{ max_batch }}). Translated, queued and special episodes are skipped.</p>
   <div class="toolbar">
-    <label for="first">From</label>
-    <input id="first" name="first" type="number" min="1" inputmode="numeric" required
-           value="{{ range[0] if range else '' }}">
-    <label for="last">To</label>
-    <input id="last" name="last" type="number" min="1" inputmode="numeric" required
-           value="{{ range[1] if range else '' }}">
+    <label class="version-select">From
+      <input id="first" name="first" type="number" min="1" inputmode="numeric" required
+             value="{{ range[0] if range else '' }}">
+    </label>
+    <label class="version-select">To
+      <input id="last" name="last" type="number" min="1" inputmode="numeric" required
+             value="{{ range[1] if range else '' }}">
+    </label>
+    <label class="version-select">Volume
+      <input id="volume" name="volume" type="number" min="1" inputmode="numeric"
+             value="{{ volume or '' }}">
+    </label>
     <button class="btn" type="submit">Queue batch</button>
   </div>
   {% if not range %}<div class="hint">Every numbered chapter is already translated or queued.</div>{% endif %}

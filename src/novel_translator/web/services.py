@@ -21,6 +21,7 @@ from novel_translator.application.catalog import (
     ListDashboard,
     ResolveChapter,
 )
+from novel_translator.application.chapter_volume import CorrectVolume
 from novel_translator.application.episode_batch import (
     EnqueueEpisodeBatch,
     ListKakuyomuEpisodes,
@@ -80,6 +81,7 @@ class Services:
     get_diff: GetDiff
     approve_artifact: ApproveArtifact
     revoke_approval: RevokeApproval
+    correct_volume: CorrectVolume
     export_artifact: ExportArtifact
     preview_export: PreviewExport
     list_export_history: ListExportHistory

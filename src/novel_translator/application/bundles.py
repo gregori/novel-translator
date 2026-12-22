@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, cast
 from novel_translator.domain.errors import IntegrityError, ValidationError
 from novel_translator.domain.models import RUN_ID_PATTERN
 from novel_translator.domain.translation import TranslationBible
+from novel_translator.infrastructure.volumes import volume_ledger_name
 from novel_translator.infrastructure.workspace import Workspace
 from novel_translator.shared.utils import json_dumps, sha256_text
 
@@ -310,6 +311,12 @@ class ExportRunBundle:
         )
         if exports is not None:
             files[_EXPORTS_NAME] = exports
+        volumes_name = volume_ledger_name(run_id)
+        volumes = _matching_ledger_lines(
+            self._workspace, volumes_name, run_id, "Volume"
+        )
+        if volumes is not None:
+            files[volumes_name] = volumes
         manifest = {
             "bundle_version": BUNDLE_VERSION,
             "run_id": run_id,
@@ -434,10 +441,12 @@ class ImportRunBundle:
         run_id = cast(str, manifest.get("run_id"))
         prefix = f"runs/{run_id}/"
         current_name = f"current/{run_id}.json"
+        volumes_name = volume_ledger_name(run_id)
         allowed = {
             _MANIFEST_NAME,
             _APPROVALS_NAME,
             _EXPORTS_NAME,
+            volumes_name,
             current_name,
         }
         for name in entries:
@@ -513,6 +522,8 @@ class ImportRunBundle:
         self._merge_ledger(_APPROVALS_NAME, run_id, approvals_blob)
         exports_blob = entries.get(_EXPORTS_NAME)
         self._merge_ledger(_EXPORTS_NAME, run_id, exports_blob)
+        volumes_blob = entries.get(volumes_name)
+        self._merge_ledger(volumes_name, run_id, volumes_blob)
         return ImportRunBundleResult(run_id, novel, chapter, created)
 
     @staticmethod

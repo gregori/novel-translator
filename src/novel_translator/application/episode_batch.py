@@ -115,6 +115,7 @@ class EnqueueBatchInput:
     novel: str
     first: int
     last: int
+    volume: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,7 +190,7 @@ class EnqueueEpisodeBatch:
                         model=config.model,
                         source_kind=JobSourceKind.EPISODE,
                         source_ref=entry.episode.episode_id,
-                        volume=config.default_volume,
+                        volume=request.volume or config.default_volume,
                     )
                 )
             except ValidationError as error:

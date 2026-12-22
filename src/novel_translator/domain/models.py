@@ -183,6 +183,15 @@ class ReviewDismissal:
 
 
 @dataclass(frozen=True, slots=True)
+class VolumeCorrection:
+    """A reviewer's correction of the volume recorded by a run."""
+
+    run_id: str
+    volume: int
+    timestamp: str
+
+
+@dataclass(frozen=True, slots=True)
 class RunCompletion:
     """Application-computed audit values for a completed translation run."""
 

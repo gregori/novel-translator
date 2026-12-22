@@ -169,6 +169,16 @@
 </ul>
 
 {% if view.revisions or has_draft %}
+<h2>Volume</h2>
+<div class="card">
+  <p class="muted">Written to the exported and published file. Changing it keeps the text and its approval.</p>
+  <form method="post" action="{{ view.urls.volume_url }}" class="toolbar">
+    <input type="hidden" name="run_choice" value="{{ view.run_choice or '' }}">
+    <input name="volume" type="number" min="1" inputmode="numeric" required
+           value="{{ view.volume or '' }}" aria-label="Volume">
+    <button type="submit" class="secondary">Update volume</button>
+  </form>
+</div>
 <h2>Export</h2>
 <div class="card" data-export-toolbar data-run-choice="{{ view.run_choice or '' }}">
   {% if export_enabled %}

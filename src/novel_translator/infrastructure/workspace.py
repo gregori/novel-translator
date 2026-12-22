@@ -11,6 +11,7 @@ from novel_translator.infrastructure.review_decisions import (
 from novel_translator.infrastructure.revisions import RevisionRepository
 from novel_translator.infrastructure.run_reader import RunReader
 from novel_translator.infrastructure.runs import RunRepository
+from novel_translator.infrastructure.volumes import VolumeRepository
 
 
 class Workspace:
@@ -21,7 +22,8 @@ class Workspace:
         self.storage = storage
         self.runs = RunRepository(storage)
         self.exports = ExportRepository(storage)
-        self.reader = RunReader(storage)
+        self.volumes = VolumeRepository(storage)
+        self.reader = RunReader(storage, self.volumes)
         self.revisions = RevisionRepository(storage)
         self.approvals = ApprovalRepository(storage)
         self.review_decisions = ReviewDecisionRepository(storage)

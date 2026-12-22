@@ -26,6 +26,8 @@ FLASH_MESSAGES: dict[str, str] = {
     "discarded": "Working copy discarded — the draft is untouched.",
     "approved": "Approval recorded.",
     "revoked": "Approval revoked.",
+    "volume": "Volume updated. If this chapter is already published, "
+    "open a new pull request to update the site.",
     "exported": "Export completed into the site checkout.",
     "published": "Publication pull request opened.",
     "bundle-imported": "Bundle imported and verified.",
@@ -125,6 +127,7 @@ def chapter_urls(
         "revision_url": f"{base}/revision{suffix}",
         "approval_url": f"{base}/approval{suffix}",
         "revoke_url": f"{base}/approval/revoke{suffix}",
+        "volume_url": f"{base}/volume",
         "export_url": f"{base}/export{suffix}",
         "export_preview_url": f"{base}/export/preview{suffix}",
         "export_download_url": f"{base}/export/download{suffix}",

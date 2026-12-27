@@ -33,6 +33,11 @@
   <input id="kakuyomu_work" name="kakuyomu_work" type="url" value="{{ values.kakuyomu_work }}"
          placeholder="https://kakuyomu.jp/works/1234567890123456789">
   <div class="hint">The work page; episode fetching appends <code>/episodes</code> automatically.</div>
+  <label for="syosetu_work">Syosetu (Narou) work URL <span class="muted">(optional)</span></label>
+  <input id="syosetu_work" name="syosetu_work" type="url" value="{{ values.syosetu_work }}"
+         placeholder="https://ncode.syosetu.com/n1234ab/">
+  <div class="hint">Use only one platform. Syosetu supports individual episodes; batch listing is not yet available.</div>
+
 
   <label for="export_repository">Export repository</label>
   <input id="export_repository" name="export_repository" value="{{ values.export_repository }}"

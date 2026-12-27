@@ -46,6 +46,7 @@ class RegisterNovelInput:
     default_volume: int | None = None
     export_directory: str | None = None
     export_filename_template: str = "{chapter:03}.md"
+    syosetu_episode_root: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +171,7 @@ class RegisterNovel:
                     filename_template=request.export_filename_template,
                 ),
                 kakuyomu_episode_root=request.kakuyomu_episode_root,
+                syosetu_episode_root=request.syosetu_episode_root,
                 translation=TranslationConfig(
                     provider=provider,
                     model=model,

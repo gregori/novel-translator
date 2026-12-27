@@ -348,3 +348,48 @@ def test_persistent_corruption_fails_loud_after_stale_serves(
     loud = client.get("/")
     assert loud.status_code == 500
     assert client.get("/healthz").status_code == 200
+
+
+def test_syosetu_registration_settings_and_enqueue(tmp_path: Path) -> None:
+    """Register a Narou source, then queue an explicitly mapped episode."""
+    client = build_client(tmp_path)
+    response = client.post(
+        "/novels/new",
+        data={
+            "novel_id": "narou",
+            "title": "Narou Novel",
+            "model": "test-model",
+            "syosetu_work": "https://ncode.syosetu.com/n1234ab/",
+            "bible_text": BIBLE_YAML,
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    settings = client.get("/novels/narou/settings")
+    assert 'value="https://ncode.syosetu.com/n1234ab"' in settings.text
+    created = client.post(
+        "/translate",
+        data={
+            "novel": "narou",
+            "chapter": "10",
+            "source_mode": "episode",
+            "episode": "5",
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+    job = client.get(created.headers["location"])
+    assert "https://ncode.syosetu.com/n1234ab/5/" in job.text
+    assert (
+        client.post(
+            "/translate",
+            data={
+                "novel": "narou",
+                "chapter": "11",
+                "source_mode": "episode",
+                "episode": "0",
+            },
+        ).status_code
+        == 400
+    )
+    assert "Batch from Kakuyomu" not in client.get("/novels/narou").text

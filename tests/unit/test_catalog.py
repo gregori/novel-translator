@@ -541,3 +541,36 @@ def test_catalog_rejects_a_foreign_episode_root(tmp_path: Path) -> None:
 
     with pytest.raises(ValidationError, match="kakuyomu_episode_root"):
         load_catalog(config)
+
+
+def test_syosetu_episode_root(tmp_path: Path) -> None:
+    """Syosetu resolves an episode ID without guessing chapter numbers."""
+    config = tmp_path / "novels.yaml"
+    config.write_text(
+        CATALOG_YAML.replace(
+            "kakuyomu_episode_root: https://kakuyomu.jp/works/123/episodes/",
+            "syosetu_episode_root: https://ncode.syosetu.com/n1234ab/",
+        ),
+        encoding="utf-8",
+    )
+    registry = load_catalog(config)
+    prepared = PrepareTranslation(registry).execute(
+        PrepareTranslationInput("test-novel", 34, episode="5")
+    )
+    assert prepared.source == "https://ncode.syosetu.com/n1234ab/5/"
+    with pytest.raises(ValidationError):
+        registry.episode_url("test-novel", "0")
+
+
+def test_catalog_refuses_two_episode_roots(tmp_path: Path) -> None:
+    config = tmp_path / "novels.yaml"
+    config.write_text(
+        CATALOG_YAML.replace(
+            "kakuyomu_episode_root: https://kakuyomu.jp/works/123/episodes/",
+            "kakuyomu_episode_root: https://kakuyomu.jp/works/123/episodes/\n"
+            "    syosetu_episode_root: https://ncode.syosetu.com/n1234ab/",
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError, match="only one episode root"):
+        load_catalog(config)

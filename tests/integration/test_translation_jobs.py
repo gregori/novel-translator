@@ -8,6 +8,9 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import Mock
 
+import httpx
+import pytest
+
 from novel_translator.application.jobs import (
     EnqueueTranslation,
     EnqueueTranslationInput,
@@ -344,3 +347,38 @@ def test_recover_stale_interrupts_abandoned_job(
     assert updated is not None
     assert updated.status == JobStatus.INTERRUPTED
     assert recover_stale_jobs(store, stale_seconds=60.0) == 0
+
+
+def test_run_once_reads_pinned_syosetu_episode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A queued URL is immutable even if the registered root changes."""
+    store = make_store(tmp_path)
+    config = make_config(tmp_path)
+    url = "https://ncode.syosetu.com/n1234ab/5/"
+    job = enqueue(store, url, source_kind=JobSourceKind.EPISODE, chapter=10)
+    source = "A synthetic story."
+    response = httpx.Response(
+        200,
+        request=httpx.Request("GET", url),
+        text=(
+            '<h1 class="p-novel__title">Test title</h1>'
+            '<div class="p-novel__text p-novel__text--preface">'
+            "<p>Excluded note.</p></div>"
+            '<div class="js-novel-text p-novel__text">'
+            f"<p>{source}</p></div>"
+        ),
+    )
+    get = Mock(return_value=response)
+    monkeypatch.setattr(httpx, "get", get)
+    gateway = fake_gateway()
+    assert run_once(config, store, factory_for(gateway))
+    finished = store.get(job.job_id)
+    assert finished is not None and finished.status == JobStatus.SUCCEEDED
+    assert finished.run_id is not None
+    run_dir = config.workspace_root / "runs" / finished.run_id
+    assert (run_dir / "source.txt").read_text(encoding="utf-8") == (
+        f"Test title\n\n{source}"
+    )
+    assert "Excluded note" not in gateway.translate.call_args.args[0]
+    get.assert_called_once_with(url, timeout=120.0, follow_redirects=False)

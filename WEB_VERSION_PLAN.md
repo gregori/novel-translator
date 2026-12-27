@@ -1212,3 +1212,25 @@ abrir a aplicação
 ```
 
 sem copiar run IDs, hashes ou paths e sem perder a proveniência técnica.
+
+# Discovery — importação de pesquisa externa
+
+A descoberta é uma etapa anterior ao cadastro de novas novels. A aplicação
+não executa a pesquisa nem armazena capítulos nessa interface. Recebe um
+catálogo JSON versionado, com evidência, estado da publicação, maior tradução
+conhecida, avaliação da lacuna, edição e classificação.
+
+- Importação atômica de lotes, com IDs estáveis, merge sem perda de registros,
+  rejeição de conflitos e persistência privada no workspace.
+- Interface responsiva, busca, filtros, paginação e exportação CSV/JSON.
+- Pré-cadastro no formulário existente, com título, fonte WN compatível e
+  bible inicial válida. O botão apenas prepara; a confirmação de cadastro
+  continua separada do enfileiramento e da publicação.
+- Revalidar a versão selecionada e a identidade da fonte no cadastro; não
+  criar registros duplicados a partir de uma mesma candidata.
+
+Aceite: importar o mesmo lote duas vezes sem duplicá-lo; reter registros de
+lotes anteriores; rejeitar lote inválido sem alterar o existente; mostrar e
+exportar os dados com distinção entre lacuna aparente e verificada; preparar
+Kakuyomu e Syosetu sem escrita no catálogo até a confirmação explícita.
+Não expor dados de leitura ou criar endpoint de sincronização pública.

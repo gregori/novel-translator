@@ -8,6 +8,10 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from novel_translator.application.discovery import (
+    candidate_revision,
+    draft_bible,
+)
 from novel_translator.application.novels import RegisterNovelInput
 from novel_translator.domain.errors import (
     NovelTranslatorError,
@@ -70,6 +74,8 @@ def _example_bible() -> str:
 def _defaults() -> dict[str, str]:
     """Return blank registration defaults with gariben-sensible presets."""
     return {
+        "discovery_id": "",
+        "discovery_revision": "",
         "novel_id": "",
         "title": "",
         "provider": _DEFAULT_PROVIDER,
@@ -128,18 +134,43 @@ def _read_upload(upload: UploadFile | None, label: str) -> str | None:
 
 
 @router.get("/novels/new", response_class=HTMLResponse)
-def novel_new_form(request: Request) -> HTMLResponse:
+def novel_new_form(request: Request, discovery_id: str = "") -> HTMLResponse:
     """Render the novel registration form with sensible defaults."""
+    values = _defaults()
+    if discovery_id:
+        services = _services(request)
+        candidate = services.discovery.candidate(discovery_id)
+        if services.discovery_registered(candidate):
+            raise ValidationError(
+                "This discovery candidate is already registered."
+            )
+        if not candidate.can_prepare or not candidate.work_url:
+            raise ValidationError(
+                "This candidate is not ready for registration."
+            )
+        values.update(
+            discovery_id=candidate.candidate_id,
+            discovery_revision=candidate_revision(candidate),
+            novel_id=candidate.candidate_id,
+            title=candidate.title,
+            bible_text=draft_bible(candidate),
+        )
+        if candidate.work_url.startswith("https://kakuyomu.jp/"):
+            values["kakuyomu_work"] = candidate.work_url
+        else:
+            values["syosetu_work"] = candidate.work_url + "/"
     return _templates(request).TemplateResponse(
         request,
         "novels_new.html",
-        {"values": _defaults(), "error": None},
+        {"values": values, "error": None},
     )
 
 
 @router.post("/novels/new", response_class=HTMLResponse)
 def novel_new_submit(  # noqa: C901
     request: Request,
+    discovery_id: Annotated[str, Form()] = "",
+    discovery_revision: Annotated[str, Form()] = "",
     novel_id: Annotated[str, Form()] = "",
     title: Annotated[str, Form()] = "",
     provider: Annotated[str, Form()] = "",
@@ -156,6 +187,8 @@ def novel_new_submit(  # noqa: C901
 ) -> Response:
     """Register one novel, then open its chapter listing."""
     values = {
+        "discovery_id": discovery_id.strip(),
+        "discovery_revision": discovery_revision.strip(),
         "novel_id": novel_id.strip(),
         "title": title.strip(),
         "provider": provider.strip(),
@@ -169,6 +202,30 @@ def novel_new_submit(  # noqa: C901
         "bible_text": bible_text,
     }
     try:
+        if discovery_id:
+            services = _services(request)
+            candidate = services.discovery.candidate(discovery_id)
+            if services.discovery_registered(candidate):
+                raise ValidationError(
+                    "This discovery candidate is already registered."
+                )
+            if discovery_revision != candidate_revision(candidate):
+                raise ValidationError(
+                    "Discovery has changed. Reopen the candidate to review it."
+                )
+            if not candidate.can_prepare:
+                raise ValidationError(
+                    "This candidate is not ready for registration."
+                )
+            selected = (
+                values["kakuyomu_work"] or values["syosetu_work"]
+            ).rstrip("/")
+            if selected != candidate.work_url or (
+                values["kakuyomu_work"] and values["syosetu_work"]
+            ):
+                raise ValidationError(
+                    "Keep the candidate's source or use New novel manually."
+                )
         pasted = bible_text.strip()
         uploaded = _read_upload(bible_upload, "Bible file")
         if pasted and uploaded is not None:
@@ -210,6 +267,7 @@ def novel_new_submit(  # noqa: C901
                 source_files=sources or None,
                 kakuyomu_episode_root=kakuyomu_root(values["kakuyomu_work"]),
                 syosetu_episode_root=values["syosetu_work"] or None,
+                require_unique_source=bool(discovery_id),
                 provider=values["provider"] or _DEFAULT_PROVIDER,
                 default_volume=parse_volume(values["volume"]),
                 export_directory=values["export_directory"] or None,

@@ -6,6 +6,7 @@ from novel_translator.web.routes.actions import router as actions_router
 from novel_translator.web.routes.bundles import router as bundles_router
 from novel_translator.web.routes.catalog import router as catalog_router
 from novel_translator.web.routes.chapter import router as chapter_router
+from novel_translator.web.routes.discovery import router as discovery_router
 from novel_translator.web.routes.episodes import router as episodes_router
 from novel_translator.web.routes.findings import router as findings_router
 from novel_translator.web.routes.metrics import router as metrics_router
@@ -20,6 +21,7 @@ from novel_translator.web.routes.working_copy import (
 )
 
 router = APIRouter()
+router.include_router(discovery_router)
 router.include_router(novels_router)
 router.include_router(novel_settings_router)
 router.include_router(catalog_router)

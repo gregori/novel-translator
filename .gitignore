@@ -60,6 +60,7 @@ cover/
 .novel-translator/*.sqlite
 .novel-translator/*.sqlite-wal
 .novel-translator/*.sqlite-shm
+.novel-translator/discovery/
 
 
 # Translations

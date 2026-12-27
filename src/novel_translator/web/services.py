@@ -22,6 +22,7 @@ from novel_translator.application.catalog import (
     ResolveChapter,
 )
 from novel_translator.application.chapter_volume import CorrectVolume
+from novel_translator.application.discovery import Discovery
 from novel_translator.application.episode_batch import (
     EnqueueEpisodeBatch,
     ListKakuyomuEpisodes,
@@ -62,6 +63,7 @@ from novel_translator.application.working_copy import (
     SaveWorkingCopy,
     StartWorkingCopy,
 )
+from novel_translator.domain.discovery import DiscoveryCandidate
 from novel_translator.domain.errors import NovelTranslatorError
 from novel_translator.infrastructure.catalog import NovelRegistry
 
@@ -71,6 +73,7 @@ class Services:
     """Use cases and configuration shared by every web route."""
 
     registry: NovelRegistry
+    discovery: Discovery
     list_dashboard: ListDashboard
     list_chapters: ListChapters
     resolve_chapter: ResolveChapter
@@ -109,6 +112,25 @@ class Services:
     dismiss_finding: DismissFinding
     import_published: ImportPublishedText | None
     site_root: Path | None
+
+    def discovery_registered(
+        self, candidate: DiscoveryCandidate
+    ) -> str | None:
+        """Find an existing registration by stable identity or work URL."""
+        for novel_id, config in self.registry.config.novels.items():
+            if candidate.candidate_id in (novel_id, *config.run_aliases):
+                return novel_id
+            if config.title.casefold() == candidate.title.casefold():
+                return novel_id
+            if candidate.work_url:
+                kakuyomu = (config.kakuyomu_episode_root or "").rstrip("/")
+                syosetu = (config.syosetu_episode_root or "").rstrip("/")
+                if candidate.work_url in (
+                    kakuyomu.removesuffix("/episodes"),
+                    syosetu,
+                ):
+                    return novel_id
+        return None
 
     def dashboard(self) -> DashboardCatalog:
         """List novels and chapters across the catalog in one indexation."""

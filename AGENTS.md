@@ -245,3 +245,12 @@ Python code **must** pass the quality gates listed in
   flows in a real browser before declaring it done.
 - Python changes are complete only after `ruff check`, `ruff format --check`,
   `pytest`, and `pyright` pass.
+
+### Discovery imports
+
+- Treat research results as private metadata, never version the user's reading
+  list or raw sources. Validate the full batch before an atomic merge.
+- Render the filtered page from one catalogue snapshot. Do not silently turn
+  a stale candidate preview into a newer one; require explicit review.
+- Discovery preparation must never register a novel or queue translation.
+  Check source uniqueness under the same lock as catalogue registration.

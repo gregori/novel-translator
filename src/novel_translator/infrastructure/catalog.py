@@ -308,6 +308,8 @@ class NovelRegistry:
         config: NovelConfig,
         bible_text: str | None = None,
         source_files: dict[str, str] | None = None,
+        *,
+        require_unique_source: bool = False,
     ) -> NovelRegistry:
         """Append one novel atomically, then return a reloaded registry."""
         normalized = novel_id.strip()
@@ -346,6 +348,20 @@ class NovelRegistry:
                     raise ValidationError(
                         f"Novel identifier {identity} is already registered."
                     )
+            if require_unique_source:
+                for existing in current.config.novels.values():
+                    if (
+                        config.kakuyomu_episode_root is not None
+                        and config.kakuyomu_episode_root
+                        == existing.kakuyomu_episode_root
+                    ) or (
+                        config.syosetu_episode_root is not None
+                        and config.syosetu_episode_root
+                        == existing.syosetu_episode_root
+                    ):
+                        raise ValidationError(
+                            "This discovery source is already registered."
+                        )
             bible_relative = config.bible
             source_relative = config.source_directory
             bible_path = (

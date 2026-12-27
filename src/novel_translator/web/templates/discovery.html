@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Discovery - Novel Translator{% endblock %}
+{% block content %}
+<h1>Discovery</h1>
+<p class="subtitle">Research findings, not a translation queue. Import a dated JSON batch, review the evidence, then prepare a novel when you choose.</p>
+{% if error %}<div class="notice warn">{{ error }}</div>{% endif %}
+<form method="post" action="/discovery/import" enctype="multipart/form-data" class="card form">
+  <label for="discovery-file">Import discovery batch (JSON)</label>
+  <input id="discovery-file" name="file" type="file" accept=".json,application/json" required>
+  <div class="hint">Adds or refreshes candidates. Never creates a novel, runs a translation, or publishes anything.</div>
+  <button class="btn" type="submit">Import discovery</button>
+</form>
+{% if catalogue %}
+<p class="meta">{{ catalogue.candidates|length }} entries · Updated {{ catalogue.generated_at.isoformat()|timestamp }}</p>
+<div class="toolbar">
+  <a href="/discovery?decision=candidate">{{ totals.candidate }} candidates</a>
+  <a href="/discovery?decision=recheck">{{ totals.recheck }} to recheck</a>
+  <a href="/discovery?decision=excluded">{{ totals.excluded }} excluded</a>
+</div>
+<form method="get" action="/discovery" class="card form">
+  <label for="discovery-query">Search title, author or notes</label>
+  <input id="discovery-query" name="q" value="{{ criteria.query }}">
+  <label for="discovery-decision">Decision</label>
+  <select id="discovery-decision" name="decision">
+    <option value="">All</option>
+    {% for value in ["candidate", "recheck", "excluded"] %}
+    <option value="{{ value }}" {% if criteria.decision == value %}selected{% endif %}>{{ value|title }}</option>
+    {% endfor %}
+  </select>
+  <label for="discovery-priority">Priority</label>
+  <select id="discovery-priority" name="priority">
+    <option value="">All</option>
+    {% for value in ["high", "medium", "low"] %}
+    <option value="{{ value }}" {% if criteria.priority == value %}selected{% endif %}>{{ value|title }}</option>
+    {% endfor %}
+  </select>
+  <div class="toolbar">
+    <button class="btn" type="submit">Filter</button><a href="/discovery">Clear</a>
+  </div>
+</form>
+<div class="toolbar">
+  <a class="btn-quiet secondary" href="/discovery/export.csv?{{ export_query }}">Export CSV (filtered)</a>
+  <a class="btn-quiet secondary" href="/discovery/export.json">Export JSON (all)</a>
+</div>
+<p class="meta">{{ matching_count }} matching entries · Page {{ page }} of {{ last_page }}</p>
+{% for candidate, registered in entries %}
+<article class="card form">
+  <h2>{{ candidate.title }}</h2>
+  {% if candidate.original_title %}<p>{{ candidate.original_title }}</p>{% endif %}
+  <p class="meta">{{ candidate.author or "Author unknown" }} · {{ candidate.edition|replace("_", " ")|title }} · {{ candidate.list_status|replace("_", " ")|title }}</p>
+  <div class="toolbar"><span class="badge">{{ candidate.priority|title }} priority</span><span class="badge">{{ candidate.decision|title }}</span><span class="badge">{% if candidate.gap_status == "none" %}No qualifying gap{% else %}{{ candidate.gap_status|title }} gap{% endif %}</span></div>
+  {% if candidate.synopsis %}<p>{{ candidate.synopsis }}</p>{% endif %}
+  <p>Original: {{ candidate.original_status|title }}{% if candidate.original_episodes %} · {{ candidate.original_episodes }} episodes{% endif %}{% if candidate.original_main_chapters %} · {{ candidate.original_main_chapters }} main chapters{% endif %}</p>
+  <p>Latest known translation: {{ candidate.latest_translation or "Unknown" }}{% if candidate.latest_translation_date %} ({{ candidate.latest_translation_date }}){% endif %}</p>
+  {% if candidate.estimated_gap is not none %}<p><strong>{{ candidate.estimated_gap }}</strong> {% if candidate.gap_status == "verified" %}verified missing{% else %}potential missing{% endif %} main chapters.</p>{% endif %}
+  <p>Rights: {{ candidate.rights_status|replace("_", " ")|title }} · Checked {{ candidate.checked_at }}</p>
+  {% if candidate.notes %}<p class="hint">{{ candidate.notes }}</p>{% endif %}
+  <div class="toolbar">
+    {% if candidate.work_url %}<a href="{{ candidate.work_url }}" target="_blank" rel="noopener noreferrer">Japanese original</a>{% endif %}
+    {% for source in candidate.evidence %}<a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.label }}</a>{% endfor %}
+  </div>
+  {% if registered %}
+  <p class="notice"><a href="/novels/{{ registered }}">Already registered</a></p>
+  {% elif candidate.can_prepare %}
+  <a class="btn" href="/novels/new?discovery_id={{ candidate.candidate_id }}">Prepare new novel</a>
+  {% else %}
+  <div class="hint">Not ready for transfer. Review edition, source, rights and decision.</div>
+  {% endif %}
+</article>
+{% else %}
+<div class="empty">No candidates match these filters.</div>
+{% endfor %}
+{% if last_page > 1 %}
+<div class="toolbar">
+  {% if page > 1 %}<a class="btn-quiet secondary" href="/discovery?{{ previous }}">Previous</a>{% endif %}
+  <span class="meta">Page {{ page }} / {{ last_page }}</span>
+  {% if page < last_page %}<a class="btn-quiet secondary" href="/discovery?{{ next }}">Next</a>{% endif %}
+</div>
+{% endif %}
+{% else %}<div class="empty">No discovery catalogue imported yet.</div>{% endif %}
+{% endblock %}

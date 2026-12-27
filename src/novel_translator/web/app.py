@@ -31,6 +31,7 @@ from novel_translator.application.catalog import (
     ResolveChapter,
 )
 from novel_translator.application.chapter_volume import CorrectVolume
+from novel_translator.application.discovery import Discovery
 from novel_translator.application.episode_batch import (
     EnqueueEpisodeBatch,
     ListKakuyomuEpisodes,
@@ -84,6 +85,7 @@ from novel_translator.infrastructure.catalog import (
     load_catalog,
 )
 from novel_translator.infrastructure.database import Database
+from novel_translator.infrastructure.discovery import FilesystemDiscovery
 from novel_translator.infrastructure.export import FilesystemArtifactWriter
 from novel_translator.infrastructure.github import GitHubSitePublisher
 from novel_translator.infrastructure.jobs import (
@@ -277,6 +279,7 @@ def create_app(
     checkout = Path(site_root).resolve() if site_root is not None else None
     services = Services(
         registry=registry,
+        discovery=Discovery(FilesystemDiscovery(workspace.storage)),
         list_dashboard=ListDashboard(registry, workspace, working_copies),
         list_chapters=list_chapters,
         resolve_chapter=ResolveChapter(registry, workspace, working_copies),

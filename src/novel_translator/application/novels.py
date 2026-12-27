@@ -47,6 +47,7 @@ class RegisterNovelInput:
     export_directory: str | None = None
     export_filename_template: str = "{chapter:03}.md"
     syosetu_episode_root: str | None = None
+    require_unique_source: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,7 +190,11 @@ class RegisterNovel:
                 "\r", "\n"
             )
         reloaded = registry.register_novel(
-            novel_id, config, bible_text, normalized_sources
+            novel_id,
+            config,
+            bible_text,
+            normalized_sources,
+            require_unique_source=request.require_unique_source,
         )
         return RegisterNovelResult(
             novel_id=novel_id,

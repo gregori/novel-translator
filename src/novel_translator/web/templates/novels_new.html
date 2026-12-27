@@ -8,7 +8,14 @@
 <div class="notice warn">{{ error }}</div>
 {% endif %}
 
+{% if values.discovery_id %}
+<div class="notice warn">Discovery draft. Confirm the source, permissions, model, character names, terminology and bible before registering. No chapter is queued by registration.</div>
+{% endif %}
 <form method="post" action="/novels/new" enctype="multipart/form-data" class="card form">
+  {% if values.discovery_id %}
+  <input type="hidden" name="discovery_id" value="{{ values.discovery_id }}">
+  <input type="hidden" name="discovery_revision" value="{{ values.discovery_revision }}">
+  {% endif %}
   <label for="novel_id">Novel id</label>
   <input id="novel_id" name="novel_id" required value="{{ values.novel_id }}"
          placeholder="e.g. gariben" pattern="[a-z0-9][a-z0-9-]*"

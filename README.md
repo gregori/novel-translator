@@ -268,3 +268,104 @@ uv run pyright
 Esses mesmos comandos rodam no CI em todo pull request. O escopo de lint e
 formatação inclui somente o código Python de produção e testes (`src` e `tests`),
 não os blocos de exemplo da documentação.
+
+## Discovery — candidatas a novas traduções
+
+A aba **Discovery** recebe lotes JSON de pesquisa externa. Ela não consulta
+Novel Updates nem baixa capítulos, não modifica o catálogo de novels durante
+a importação e não inicia jobs. Os dados ficam em
+`<workspace>/discovery/catalog.json`, protegidos pelo mesmo acesso da
+interface web. O arquivo de resultados não pertence ao repositório Git.
+
+Use **Import discovery** para importar o JSON que o agente de descoberta
+preparou. O lote é validado integralmente antes de alterar o estado, e os
+registros são conciliados por `candidate_id`; os anteriores são preservados.
+Lotes cronologicamente antigos, conflitos de identidade (incluindo a URL
+canônica da mesma obra) e URLs inválidas são rejeitados. Uma reimportação
+idêntica não cria duplicatas. O tamanho máximo de upload é 5 MB, e o catálogo
+aceita até 5.000 registros.
+
+Use filtros por decisão/prioridade ou texto. **Export CSV (filtered)** produz
+CSV UTF-8 com BOM para Excel; **Export JSON (all)** exporta o catálogo completo
+no mesmo contrato versionado.
+
+**Prepare new novel** abre o formulário de registro existente, sem gravar
+nada. Preenche o identificador, título, uma das URLs de origem suportadas e
+uma bible YAML válida com regras gerais. Personagens e termos não
+confirmados ficam vazios; o revisor deve completá-los, selecionar o modelo,
+conferir a edição, a fonte e as permissões. Só **Register novel** grava o
+cadastro, e a tradução continua sendo uma etapa posterior. Obras excluídas,
+licenciadas, sem fonte WN compatível ou já cadastradas não oferecem o botão.
+O sistema não determina direitos de tradução/publicação; cabe verificar
+permissões antes de usar a obra.
+
+### Contrato de importação (v1)
+
+JSON de exemplo com dados fictícios:
+
+```json
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-27T12:00:00Z",
+  "candidates": [
+    {
+      "candidate_id": "example-story",
+      "title": "Example Story",
+      "original_title": "架空の物語",
+      "author": "Example Author",
+      "list_status": "on_hold",
+      "edition": "web_novel",
+      "work_url": "https://kakuyomu.jp/works/1234567890123456789",
+      "original_status": "complete",
+      "original_episodes": 79,
+      "original_main_chapters": 76,
+      "latest_translation": "c10 (indexed)",
+      "latest_translation_date": "2025-01-01",
+      "gap_status": "apparent",
+      "estimated_gap": 66,
+      "rights_status": "unknown",
+      "decision": "candidate",
+      "priority": "high",
+      "synopsis": "Brief, spoiler-free summary.",
+      "notes": "Chapter alignment and rights still need checking.",
+      "checked_at": "2026-12-27",
+      "evidence": [
+        {
+          "label": "Japanese original",
+          "url": "https://kakuyomu.jp/works/1234567890123456789"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `candidate_id`: identidade estável, minúsculas ASCII, números e hífens.
+  Preserve-a em atualizações, mesmo quando o título mudar.
+- `generated_at`: ISO 8601, com fuso explícito. `checked_at`: data da
+  consulta. Use `null` para campos desconhecidos; não invente datas ou
+  números.
+- `list_status`: `on_hold`, `reading`, `other`; `edition`:
+  `web_novel`, `light_novel`, `unknown`.
+- `work_url`: apenas a raiz canônica pública de Kakuyomu ou Syosetu da
+  mesma edição analisada. Para outra plataforma, LN, ou identidade não
+  confirmada, use `null` e inclua links das evidências.
+- `original_status`: `ongoing`, `complete`, `hiatus`, `unknown`.
+  Diferencie episódios totais de capítulos principais; nunca subtraia
+  automaticamente números de capítulos/partes/volumes não alinhados.
+- `gap_status`: `apparent`, `verified`, `none`, `unknown`.
+  Só preencha `estimated_gap` quando houver comparação defensável de
+  capítulos principais. `none` significa sem lacuna relevante; quantia
+  exata pode ser desconhecida. Uma lacuna verificada exige quantidade
+  e evidência. Uma tradução completa atrás de pagamento não é lacuna.
+- `rights_status`: `unknown`, `licensed`, `permission_verified`.
+  Não presuma autorização a partir de acesso público.
+- `decision`: `candidate`, `recheck`, `excluded`;
+  `priority`: `high`, `medium`, `low`.
+- `evidence`: lista de links HTTPS com rótulos, sem texto de capítulos,
+  cookies, chaves ou credenciais.
+
+O schema de código é `novel_translator.domain.discovery.DiscoveryCatalog`.
+Por enquanto, o transporte é arquivo JSON enviado manualmente; uma futura
+sincronização autenticada pode utilizar o mesmo contrato, sem dar ao agente
+acesso à fila nem à publicação.

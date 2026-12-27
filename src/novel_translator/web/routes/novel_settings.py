@@ -18,6 +18,7 @@ router = APIRouter()
 
 def _values(settings: NovelSettings) -> dict[str, str]:
     return {
+        "syosetu_work": settings.syosetu_episode_root or "",
         "provider": settings.provider,
         "model": settings.model,
         "volume": str(settings.default_volume or ""),
@@ -64,6 +65,7 @@ def settings_submit(
     model: Annotated[str, Form()] = "",
     volume: Annotated[str, Form()] = "",
     kakuyomu_work: Annotated[str, Form()] = "",
+    syosetu_work: Annotated[str, Form()] = "",
 ) -> Response:
     """Persist the edited defaults, then show the saved settings."""
     services: Services = request.app.state.services
@@ -74,6 +76,7 @@ def settings_submit(
         "model": model.strip(),
         "volume": volume.strip(),
         "kakuyomu_work": kakuyomu_work.strip(),
+        "syosetu_work": syosetu_work.strip(),
     }
     try:
         services.update_novel_settings.execute(
@@ -84,6 +87,7 @@ def settings_submit(
                 model=values["model"],
                 default_volume=parse_volume(values["volume"]),
                 kakuyomu_episode_root=kakuyomu_root(values["kakuyomu_work"]),
+                syosetu_episode_root=values["syosetu_work"] or None,
             )
         )
     except NovelTranslatorError as error:

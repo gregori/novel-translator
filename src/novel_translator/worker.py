@@ -229,18 +229,23 @@ def _execute_claimed(
         novel = job.novel
         chapter = job.chapter
     else:
+        syosetu_url = (
+            job.source_kind == JobSourceKind.EPISODE
+            and job.source_ref.startswith("https://ncode.syosetu.com/")
+        )
         prepared = PrepareTranslation(registry).execute(
             PrepareTranslationInput(
                 novel=job.novel,
                 chapter=job.chapter,
                 source=(
                     job.source_ref
-                    if job.source_kind == JobSourceKind.EXISTING
+                    if job.source_kind == JobSourceKind.EXISTING or syosetu_url
                     else None
                 ),
                 episode=(
                     job.source_ref
                     if job.source_kind == JobSourceKind.EPISODE
+                    and not syosetu_url
                     else None
                 ),
                 provider=job.provider,

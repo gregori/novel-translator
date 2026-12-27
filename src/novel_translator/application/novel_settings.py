@@ -21,6 +21,7 @@ class NovelSettings:
     model: str
     default_volume: int | None
     kakuyomu_episode_root: str | None
+    syosetu_episode_root: str | None = None
 
 
 class ReadNovelSettings:
@@ -39,6 +40,7 @@ class ReadNovelSettings:
             model=config.translation.model,
             default_volume=config.translation.default_volume,
             kakuyomu_episode_root=config.kakuyomu_episode_root,
+            syosetu_episode_root=config.syosetu_episode_root,
         )
 
 
@@ -63,6 +65,9 @@ class UpdateNovelSettings:
                 "Provider and model are required; volume must be positive."
             ) from error
         registry.update_settings(
-            settings.novel_id, translation, settings.kakuyomu_episode_root
+            settings.novel_id,
+            translation,
+            settings.kakuyomu_episode_root,
+            settings.syosetu_episode_root,
         )
         return ReadNovelSettings(registry).execute(settings.novel_id)

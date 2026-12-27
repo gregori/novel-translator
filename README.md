@@ -55,6 +55,24 @@ novel-translator translate --novel gariben --chapter 34 --episode 16818093089356
 completo. Ele é mutuamente exclusivo com `--source`, e o identificador precisa
 ser numérico.
 
+## Fontes Syosetu (Narou)
+
+Para uma web novel serializada em `ncode.syosetu.com`, registre a URL da
+obra em `syosetu_episode_root` (por exemplo,
+`https://ncode.syosetu.com/n1234ab/`) ou use a opção
+`novel register --syosetu-work`. O formulário de cadastro e as configurações
+da novel na web também aceitam essa URL. Configure somente uma plataforma
+por novel.
+
+A CLI aceita `--source https://ncode.syosetu.com/n1234ab/5/` ou,
+com a raiz cadastrada, `--episode 5`. Na web, selecione a fonte episódio
+e informe o número do episódio da obra. O número editorial do capítulo
+continua sendo uma escolha explícita e pode diferir do número do episódio.
+
+A ingestão inclui apenas o título e o corpo da história, sem os comentários
+iniciais/finais do autor. Não segue redirecionamentos e rejeita páginas sem
+episódio. A seleção em lote pelo índice continua exclusiva do Kakuyomu.
+
 ## Uso
 
 ```powershell
@@ -85,7 +103,7 @@ lidas — o run continua listado com seu estado persistido). O estado
 
 `--volume` é opcional. Quando informado, deve ser inteiro positivo; ele é salvo no `run.json` e incluído como `volume` no front matter do Markdown exportado.
 
-`--source` aceita um arquivo UTF-8 ou a URL de um episódio do Kakuyomu. Para URLs, somente o título do episódio (`.widget-episodeTitle`) e o corpo (`.js-episode-body`) são enviados ao modelo; navegação, rodapé e demais elementos da página são descartados.
+`--source` aceita um arquivo UTF-8 ou a URL de um episódio do Kakuyomu ou Syosetu. Para URLs, somente o título do episódio (`.widget-episodeTitle`) e o corpo (`.js-episode-body`) são enviados ao modelo; navegação, rodapé e demais elementos da página são descartados.
 
 O export usa o título do episódio detectado no draft. Use `--title "Título"` somente para substituí-lo explicitamente. O front matter inclui `publishDate` com a data da exportação; use `--publish-date YYYY-MM-DD` para informar a data original do capítulo. O `draft.md` permanece o texto cru da tradução; o front matter é criado apenas no arquivo exportado.
 

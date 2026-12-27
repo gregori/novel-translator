@@ -178,6 +178,9 @@ def translate_submit(
         source_ref = episode.strip()
         if not source_ref:
             raise ValidationError("Inform the episode identifier.")
+        if config.syosetu_episode_root is not None:
+            # Persist this source now: later settings edits cannot retarget it.
+            source_ref = services.registry.episode_url(novel_id, source_ref)
     elif mode.startswith("existing-"):
         kind = JobSourceKind.EXISTING
         candidates = _candidates(services, novel_id, chapter_number)

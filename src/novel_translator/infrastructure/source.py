@@ -1,4 +1,4 @@
-"""Filesystem and Kakuyomu HTTP adapters for translation inputs."""
+"""Filesystem, Kakuyomu and Syosetu adapters for translation inputs."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from novel_translator.domain.translation import (
     SourceDocument,
     TranslationBible,
 )
+from novel_translator.infrastructure.syosetu import read_syosetu_source
 
 
 class KakuyomuEpisodeParser(HTMLParser):
@@ -112,10 +113,15 @@ def read_revision_input(path: Path) -> str:
 
 
 def read_source(value: str) -> SourceDocument:
-    """Read a local UTF-8 file or supported Kakuyomu URL."""
+    """Read a local UTF-8 file or supported episode URL."""
     if value.startswith(("http://", "https://")):
-        if urlsplit(value).hostname != "kakuyomu.jp":
-            raise ValidationError("Only Kakuyomu URLs are supported in v1.")
+        host = urlsplit(value).hostname
+        if host == "ncode.syosetu.com":
+            return read_syosetu_source(value)
+        if host != "kakuyomu.jp":
+            raise ValidationError(
+                "Only Kakuyomu URLs or public Syosetu episodes are supported."
+            )
         try:
             response = httpx.get(value, timeout=120.0, follow_redirects=True)
             response.raise_for_status()
@@ -136,7 +142,7 @@ def read_source(value: str) -> SourceDocument:
     path = Path(value)
     if not path.is_file():
         raise ValidationError(
-            "Source must be a readable file or Kakuyomu URL."
+            "Source must be a readable file or supported episode URL."
         )
     try:
         text = path.read_text(encoding="utf-8").strip()

@@ -10,11 +10,18 @@ from typing import Any, cast
 
 import yaml
 from filelock import FileLock
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 from pydantic import ValidationError as SchemaError
 
 from novel_translator.domain.errors import ValidationError
 from novel_translator.infrastructure.source import load_bible
+from novel_translator.infrastructure.syosetu import SYOSETU_ROOT
 
 _NOVEL_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
 _SOURCE_NAME = re.compile(r"chapter-(?P<chapter>[1-9][0-9]*)\.(?:md|txt)")
@@ -87,6 +94,7 @@ class NovelConfig(BaseModel):
     export: ExportConfig
     run_aliases: tuple[str, ...] = ()
     kakuyomu_episode_root: str | None = None
+    syosetu_episode_root: str | None = None
     translation: TranslationConfig
 
     @field_validator("kakuyomu_episode_root")
@@ -102,6 +110,27 @@ class NovelConfig(BaseModel):
                 "https://kakuyomu.jp/works/<work_id>/episodes"
             )
         return normalized
+
+    @field_validator("syosetu_episode_root")
+    @classmethod
+    def validate_syosetu_root(cls, value: str | None) -> str | None:
+        """Require a canonical public Narou work URL."""
+        if value is None:
+            return None
+        normalized = value.strip().rstrip("/")
+        if SYOSETU_ROOT.fullmatch(normalized) is None:
+            raise ValueError(
+                "syosetu_episode_root must be "
+                "https://ncode.syosetu.com/<ncode>/"
+            )
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_episode_platform(self) -> NovelConfig:
+        """A numeric episode ID must resolve against exactly one platform."""
+        if self.kakuyomu_episode_root and self.syosetu_episode_root:
+            raise ValueError("Configure only one episode root per novel.")
+        return self
 
 
 class CatalogConfig(BaseModel):
@@ -168,11 +197,19 @@ class NovelRegistry:
         )
 
     def episode_url(self, novel_id: str, episode_id: str) -> str:
-        """Compose one Kakuyomu episode URL from the registered root."""
-        root = self._episode_root(novel_id)
+        """Compose an episode URL from the registered platform root."""
+        config = self.novel(novel_id)
+        root = config.syosetu_episode_root or self._episode_root(novel_id)
         identifier = episode_id.strip()
         if _EPISODE_ID.fullmatch(identifier) is None:
             raise ValidationError("Episode identifier must be numeric.")
+        if config.syosetu_episode_root:
+            if identifier.startswith("0"):
+                raise ValidationError(
+                    "Syosetu episode identifier must be positive without "
+                    "leading zeros."
+                )
+            return f"{root}/{identifier}/"
         return f"{root}/{identifier}"
 
     def run_identities(self, novel_id: str) -> frozenset[str]:
@@ -369,13 +406,15 @@ class NovelRegistry:
         novel_id: str,
         translation: TranslationConfig,
         kakuyomu_episode_root: str | None,
+        syosetu_episode_root: str | None = None,
     ) -> NovelRegistry:
-        """Replace one novel's translation defaults and Kakuyomu root.
+        """Replace one novel's translation defaults and episode root.
 
         Args:
             novel_id: Registered novel identity.
             translation: New provider, model, and default volume.
             kakuyomu_episode_root: Episodes root, or None to remove it.
+            syosetu_episode_root: Narou root, or None to remove it.
 
         Returns:
             This registry, reloaded from the rewritten catalog.
@@ -395,6 +434,10 @@ class NovelRegistry:
                 entry.pop("kakuyomu_episode_root", None)
             else:
                 entry["kakuyomu_episode_root"] = kakuyomu_episode_root
+            if syosetu_episode_root is None:
+                entry.pop("syosetu_episode_root", None)
+            else:
+                entry["syosetu_episode_root"] = syosetu_episode_root
             try:
                 CatalogConfig.model_validate(raw)
             except SchemaError as error:

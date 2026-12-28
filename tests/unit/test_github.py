@@ -8,6 +8,10 @@ import httpx
 import pytest
 
 from novel_translator.application.publish import PublishOutcome
+from novel_translator.application.site_title import (
+    SiteTitleStatus,
+    SiteTitleTarget,
+)
 from novel_translator.domain.errors import PublicationError
 from novel_translator.infrastructure.github import GitHubSitePublisher
 
@@ -88,6 +92,70 @@ def stage_base(mock: GitHubMock, *, remote_content: str | None = None) -> None:
                 "sha": "file-sha",
             },
         )
+
+
+def test_title_registration_writes_both_files_in_one_commit() -> None:
+    mock = GitHubMock()
+    stage_base(mock)
+    repo = f"/repos/{REPOSITORY}"
+    directory = "src/content/titles/test-novel"
+    target = SiteTitleTarget(
+        REPOSITORY,
+        f"{directory}/index.md",
+        "novel-translator/title-test-novel",
+    )
+    mock.stage("GET", f"{repo}/pulls", 200, [])
+    mock.stage("POST", f"{repo}/git/refs", 201, {})
+    mock.stage(
+        "GET",
+        f"{repo}/branches/{target.branch}",
+        200,
+        {"commit": {"sha": "base-sha"}},
+    )
+    mock.stage(
+        "GET",
+        f"{repo}/git/commits/base-sha",
+        200,
+        {"tree": {"sha": "base-tree"}},
+    )
+    mock.stage("POST", f"{repo}/git/blobs", 201, {"sha": "blob"})
+    mock.stage("POST", f"{repo}/git/trees", 201, {"sha": "tree"})
+    mock.stage("POST", f"{repo}/git/commits", 201, {"sha": "commit"})
+    mock.stage("PATCH", f"{repo}/git/refs/heads/{target.branch}", 200, {})
+    url = "https://github.com/gregori/novels-site/pull/41"
+    mock.stage("POST", f"{repo}/pulls", 201, {"html_url": url})
+    github = publisher(mock)
+    files = {
+        target.index_path: b"index",
+        f"{directory}/cover.jpg": b"\xff\x00",
+    }
+    assert github.register_title(
+        target, files, "Test Novel"
+    ) == SiteTitleStatus(pull_request_url=url)
+    tree = mock.json_body("POST", f"{repo}/git/trees")
+    assert tree["base_tree"] == "base-tree"
+    assert [item["path"] for item in tree["tree"]] == list(files)
+    update = mock.json_body("PATCH", f"{repo}/git/refs/heads/{target.branch}")
+    assert update == {"sha": "commit", "force": False}
+
+    mock.stage("GET", f"{repo}/pulls", 200, [{"html_url": url}])
+    mock.requests.clear()
+    assert github.register_title(
+        target, files, "Test Novel"
+    ) == SiteTitleStatus(pull_request_url=url)
+    assert all(request.method == "GET" for request in mock.requests)
+
+    mock.stage(
+        "GET",
+        f"{repo}/contents/{target.index_path}",
+        200,
+        {"type": "file", "content": encode("registered")},
+    )
+    mock.requests.clear()
+    assert github.register_title(
+        target, files, "Test Novel"
+    ) == SiteTitleStatus(registered=True)
+    assert all(request.method == "GET" for request in mock.requests)
 
 
 def test_publish_creates_branch_file_and_pull_request() -> None:

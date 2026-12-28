@@ -64,6 +64,7 @@ from novel_translator.application.review_checks import (
 )
 from novel_translator.application.review_evaluation import EvaluateReviewChecks
 from novel_translator.application.review_versions import ReadReviewVersion
+from novel_translator.application.site_title import RegisterSiteTitle
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -297,6 +298,11 @@ def create_app(
         preview_export=PreviewExport(workspace),
         list_export_history=ListExportHistory(workspace),
         publish_export=_publish_export(registry, workspace, github_token),
+        register_site_title=(
+            RegisterSiteTitle(registry, GitHubSitePublisher(github_token))
+            if github_token
+            else None
+        ),
         export_run_bundle=ExportRunBundle(workspace),
         import_run_bundle=ImportRunBundle(workspace, registry),
         register_novel=RegisterNovel(registry),

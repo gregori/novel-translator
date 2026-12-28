@@ -66,6 +66,7 @@ def novel_page(
         "query": chapter_filter.query,
         "state": state,
         "issues": catalog.issues,
+        "site_registration": services.register_site_title is not None,
         "kakuyomu": services.registry.novel(novel).kakuyomu_episode_root
         is not None,
     }

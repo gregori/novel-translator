@@ -15,6 +15,7 @@ from novel_translator.web.routes.novel_settings import (
 )
 from novel_translator.web.routes.novels import router as novels_router
 from novel_translator.web.routes.published import router as published_router
+from novel_translator.web.routes.site_title import router as site_title_router
 from novel_translator.web.routes.support import wants_partial
 from novel_translator.web.routes.working_copy import (
     router as working_copy_router,
@@ -31,6 +32,7 @@ router.include_router(chapter_router)
 router.include_router(working_copy_router)
 router.include_router(findings_router)
 router.include_router(published_router)
+router.include_router(site_title_router)
 router.include_router(actions_router)
 router.include_router(bundles_router)
 

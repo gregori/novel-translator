@@ -10,6 +10,12 @@
 
 {% include "partials/job_status.html" %}
 
+{% if site_registration %}
+{% with novel = job.novel %}
+{% include "partials/site_title_loader.html" %}
+{% endwith %}
+{% endif %}
+
 <details class="tech">
   <summary>Technical details</summary>
   <div class="meta">Job {{ job.job_id }}</div>

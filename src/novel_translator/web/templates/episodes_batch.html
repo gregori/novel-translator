@@ -3,6 +3,9 @@
 {% block content %}
 <h1>Batch queued</h1>
 <p class="subtitle"><a href="/novels/{{ novel }}">{{ title }}</a> · {{ result.enqueued|length }} queued, {{ result.skipped|length }} skipped</p>
+{% if site_registration %}
+{% include "partials/site_title_loader.html" %}
+{% endif %}
 
 {% if result.enqueued %}
 <div class="card">

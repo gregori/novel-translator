@@ -142,6 +142,12 @@ Criar uma revisão congela o conteúdo e seu parent exato; o `draft.md` original
 nunca é modificado. Timestamps técnicos são exibidos explicitamente em UTC.
 
 
+## Cadastro de uma obra no site
+
+Com `NOVEL_TRANSLATOR_GITHUB_TOKEN` configurado, a tela de progresso verifica o cadastro da obra no Forgotten Translations. Se faltar, confirme os dados editoriais em **Register this title on Forgotten Translations**. Você pode enviar uma capa PNG ou JPEG ou usar a capa provisória. A mesma ação fica disponível em **Site registration**, na página da obra.
+
+O PR cadastra a obra no diretório `src/content/titles/<slug>/` configurado para exportação. Ele inclui `index.md` e a capa no mesmo commit. Enquanto estiver aberto, o app mostra seu link ao iniciar outros capítulos. A obra entra no índice depois do merge e do deploy do site. A tradução segue em segundo plano durante o cadastro.
+
 ## Tradução em lote pelo Kakuyomu
 
 Para novels com `kakuyomu_episode_root`, a aplicação lê o índice da obra e numera os capítulos pelo título `第N話`; episódios especiais sem número nunca entram no lote.

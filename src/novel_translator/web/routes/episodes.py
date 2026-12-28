@@ -89,5 +89,7 @@ def enqueue_batch(
             "novel": novel,
             "title": services.novel_title(novel),
             "result": result,
+            "site_registration": services.register_site_title is not None
+            and bool(result.enqueued),
         },
     )

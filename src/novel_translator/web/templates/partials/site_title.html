@@ -1,0 +1,38 @@
+<section id="site-title" class="card">
+  {% if error %}
+  <p role="alert">{{ error }}</p>
+  {% endif %}
+  {% if status is none %}
+  <a href="/novels/{{ novel }}/site-title"
+     hx-get="/novels/{{ novel }}/site-title" hx-target="#site-title" hx-swap="outerHTML">Retry site registration check</a>
+  {% elif status.registered %}
+  <p>Title registered on the publication site.</p>
+  {% elif status.pull_request_url %}
+  <h2>Site registration pending</h2>
+  <p>The title will appear after the registration PR is merged and the site deploys.</p>
+  <a href="{{ status.pull_request_url }}">Open registration PR</a>
+  {% else %}
+  <h2>Register this title on Forgotten Translations</h2>
+  <p>Confirm the details that will appear in the public title index.</p>
+  <form method="post" action="/novels/{{ novel }}/site-title" class="form"
+        enctype="multipart/form-data" hx-encoding="multipart/form-data"
+        hx-post="/novels/{{ novel }}/site-title" hx-target="#site-title" hx-swap="outerHTML">
+    <label for="site-title-name">Title</label>
+    <input id="site-title-name" name="title" value="{{ details.title }}" maxlength="200" required>
+    <label for="site-author">Original author</label>
+    <input id="site-author" name="author" value="{{ details.author }}" maxlength="200" required>
+    <label for="site-categories">Categories (comma-separated)</label>
+    <input id="site-categories" name="categories" value="{{ details.categories }}">
+    <label for="site-synopsis">Synopsis</label>
+    <textarea id="site-synopsis" name="synopsis" maxlength="4000" required>
+{{ details.synopsis }}</textarea>
+    <label for="site-credits">Credits</label>
+    <textarea id="site-credits" name="credits" maxlength="2000" required>
+{{ details.credits }}</textarea>
+    <label for="site-cover">Cover (PNG or JPEG, up to 2 MB)</label>
+    <input id="site-cover" name="cover" type="file" accept="image/png,image/jpeg">
+    <p class="hint">An empty cover field uses a placeholder.</p>
+    <button type="submit">Open registration PR</button>
+  </form>
+  {% endif %}
+</section>

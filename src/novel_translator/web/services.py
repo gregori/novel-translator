@@ -55,6 +55,7 @@ from novel_translator.application.review_checks import (
 )
 from novel_translator.application.review_evaluation import EvaluateReviewChecks
 from novel_translator.application.review_versions import ReadReviewVersion
+from novel_translator.application.site_title import RegisterSiteTitle
 from novel_translator.application.working_copy import (
     CreateRevisionFromWorkingCopy,
     DiscardWorkingCopy,
@@ -89,6 +90,7 @@ class Services:
     preview_export: PreviewExport
     list_export_history: ListExportHistory
     publish_export: PublishExport | None
+    register_site_title: RegisterSiteTitle | None
     export_run_bundle: ExportRunBundle
     import_run_bundle: ImportRunBundle
     register_novel: RegisterNovel

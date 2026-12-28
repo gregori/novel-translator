@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
+import yaml
 from fastapi.testclient import TestClient
 
+from novel_translator.application.site_title import (
+    RegisterSiteTitle,
+    SiteTitleStatus,
+    SiteTitleTarget,
+)
 from novel_translator.web.app import create_app
 from novel_translator.web.auth import hash_password
 
@@ -25,19 +32,103 @@ CATALOG_YAML = """novels:
 """
 
 
-def build_client(tmp_path: Path) -> tuple[TestClient, Path]:
+def build_client(
+    tmp_path: Path, *, site_titles: bool = False
+) -> tuple[TestClient, Path]:
     """Compose the web app over a temporary catalog and workspace."""
     sources = tmp_path / "sources"
     sources.mkdir()
     (sources / "chapter-1.md").write_text("原文テキスト", encoding="utf-8")
     (tmp_path / "bible.yaml").write_text("title: Novel\n", encoding="utf-8")
     config = tmp_path / "novels.yaml"
-    config.write_text(CATALOG_YAML, encoding="utf-8")
+    config.write_text(
+        CATALOG_YAML.replace("src/content/novels/", "src/content/titles/")
+        if site_titles
+        else CATALOG_YAML,
+        encoding="utf-8",
+    )
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     database_url = f"sqlite:///{(tmp_path / 'web.sqlite').as_posix()}"
     app = create_app(config, workspace, database_url)
     return TestClient(app), workspace
+
+
+def test_translation_and_novel_page_share_site_registration(
+    tmp_path: Path,
+) -> None:
+    client, _ = build_client(tmp_path, site_titles=True)
+    pr_url = "https://github.com/gregori/novels-site/pull/41"
+
+    class FakePublisher:
+        pending = False
+        calls = 0
+
+        def title_status(self, target: SiteTitleTarget) -> SiteTitleStatus:
+            assert target.branch == "novel-translator/title-novel"
+            return SiteTitleStatus(
+                pull_request_url=pr_url if self.pending else None
+            )
+
+        def register_title(
+            self, target: SiteTitleTarget, files: dict[str, bytes], title: str
+        ) -> SiteTitleStatus:
+            self.calls += 1
+            self.pending = True
+            assert title == "Test Novel"
+            content = files[target.index_path].decode().split("---")[1]
+            data = yaml.safe_load(content)
+            assert data == {
+                "title": "Test Novel",
+                "originalAuthor": "Original Author",
+                "categories": ["Romance", "Comedy"],
+                "status": "ongoing",
+                "synopsis": "Synopsis: safe to serialize.",
+                "coverImage": "./cover.svg",
+                "credits": "Original author and translation credits.",
+            }
+            assert files["src/content/titles/novel/cover.svg"].startswith(
+                b"<svg"
+            )
+            return SiteTitleStatus(pull_request_url=pr_url)
+
+    state = client.app.state
+    fake = FakePublisher()
+    state.services = replace(
+        state.services,
+        register_site_title=RegisterSiteTitle(state.services.registry, fake),
+    )
+    registration_url = "/novels/novel/site-title"
+    assert registration_url in client.get("/novels/novel").text
+    detail = client.post(
+        "/translate",
+        data={"novel": "novel", "chapter": 1, "source_mode": "existing-1"},
+    )
+    assert detail.status_code == 200
+    assert f'hx-get="{registration_url}"' in detail.text
+    assert 'name="author"' in client.get(registration_url).text
+    fields = {
+        "title": "Test Novel",
+        "author": "Original Author",
+        "categories": "Romance, Comedy, Romance",
+        "synopsis": "Synopsis: safe to serialize.",
+        "credits": "Original author and translation credits.",
+    }
+    partial = {"HX-Request": "true"}
+    invalid = client.post(
+        registration_url,
+        data=fields,
+        files={"cover": ("bad.svg", b"<svg/>")},
+        headers=partial,
+    )
+    assert "Upload a PNG or JPEG cover." in invalid.text
+    assert fake.calls == 0
+    for _ in range(2):
+        result = client.post(registration_url, data=fields, headers=partial)
+        assert result.status_code == 200
+        assert "Site registration pending" in result.text
+        assert pr_url in result.text
+    assert fake.calls == 1
 
 
 def test_translate_form_prefills_novel_and_sources(

@@ -256,7 +256,12 @@ def job_detail(request: Request, job_id: str) -> HTMLResponse:
     services = _services(request)
     job = _job_or_raise(services, job_id)
     return _templates(request).TemplateResponse(
-        request, "job.html", _job_context(job)
+        request,
+        "job.html",
+        {
+            **_job_context(job),
+            "site_registration": services.register_site_title is not None,
+        },
     )
 
 

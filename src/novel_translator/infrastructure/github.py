@@ -10,6 +10,10 @@ from typing import cast
 import httpx
 
 from novel_translator.application.publish import PublishOutcome
+from novel_translator.application.site_title import (
+    SiteTitleStatus,
+    SiteTitleTarget,
+)
 from novel_translator.domain.errors import PublicationError
 
 
@@ -79,6 +83,135 @@ class GitHubSitePublisher:
         """Return one file content at a commit, if it exists there."""
         with self._reading(repository) as session:
             return self._file_content(session, repository, path, ref)
+
+    def title_status(self, target: SiteTitleTarget) -> SiteTitleStatus:
+        """Check the default branch and the title's dedicated PR branch."""
+        with self._reading(target.repository) as session:
+            base = self._default_branch(session, target.repository)
+            return self._title_status(session, target, base)
+
+    def _title_status(
+        self, session: httpx.Client, target: SiteTitleTarget, base: str
+    ) -> SiteTitleStatus:
+        existing = self._file_content(
+            session, target.repository, target.index_path, base
+        )
+        if existing is not None:
+            return SiteTitleStatus(registered=True)
+        return SiteTitleStatus(
+            pull_request_url=self._open_pull_request(
+                session,
+                target.repository,
+                _owner_of(target.repository),
+                target.branch,
+                base,
+            )
+        )
+
+    def register_title(
+        self, target: SiteTitleTarget, files: dict[str, bytes], title: str
+    ) -> SiteTitleStatus:
+        """Commit both title files together and open a pull request."""
+        repo = target.repository
+        with self._reading(repo) as session:
+            base = self._default_branch(session, repo)
+            status = self._title_status(session, target, base)
+            if status.registered or status.pull_request_url:
+                return status
+            base_sha = self._branch_head(session, repo, base)
+            self._ensure_branch(session, repo, target.branch, base_sha)
+            head = self._branch_head(session, repo, target.branch)
+            message = f"Register title: {title}"
+            if (
+                self._file_content(session, repo, target.index_path, head)
+                is None
+            ):
+                commit = self._create_files_commit(
+                    session, repo, head, files, message
+                )
+                update = session.patch(
+                    f"/repos/{repo}/git/refs/heads/{target.branch}",
+                    json={"sha": commit, "force": False},
+                )
+                if update.status_code != 200:
+                    # A concurrent registration can have won the branch update.
+                    current = self._branch_head(session, repo, target.branch)
+                    if (
+                        self._file_content(
+                            session, repo, target.index_path, current
+                        )
+                        is None
+                    ):
+                        raise PublicationError(
+                            "GitHub could not update the registration branch "
+                            f"({update.status_code})."
+                        )
+            if (
+                self._file_content(session, repo, target.index_path, base)
+                is not None
+            ):
+                return SiteTitleStatus(registered=True)
+            url = self._ensure_pull_request(
+                session,
+                repo,
+                _owner_of(repo),
+                target.branch,
+                base,
+                message,
+                "Add this work to the Forgotten Translations title index.",
+            )
+            return SiteTitleStatus(pull_request_url=url)
+
+    def _create_files_commit(
+        self,
+        session: httpx.Client,
+        repo: str,
+        head: str,
+        files: dict[str, bytes],
+        message: str,
+    ) -> str:
+        parent = session.get(f"/repos/{repo}/git/commits/{head}")
+        parent.raise_for_status()
+        parent_tree = _json_object(parent, what="commit").get("tree")
+        if not isinstance(parent_tree, dict):
+            raise PublicationError(
+                "GitHub returned no parent tree for registration."
+            )
+        tree_sha = cast(dict[str, object], parent_tree).get("sha")
+        if not isinstance(tree_sha, str) or not tree_sha:
+            raise PublicationError(
+                "GitHub returned no parent tree SHA for registration."
+            )
+        entries: list[dict[str, str]] = []
+        for path, content in files.items():
+            blob = session.post(
+                f"/repos/{repo}/git/blobs",
+                json={
+                    "content": base64.b64encode(content).decode("ascii"),
+                    "encoding": "base64",
+                },
+            )
+            entries.append(
+                {
+                    "path": path,
+                    "type": "blob",
+                    "mode": "100644",
+                    "sha": _created_sha(blob, "blob"),
+                }
+            )
+        tree = session.post(
+            f"/repos/{repo}/git/trees",
+            json={"base_tree": tree_sha, "tree": entries},
+        )
+        commit = session.post(
+            f"/repos/{repo}/git/commits",
+            json={
+                "message": message,
+                "tree": _created_sha(tree, "tree"),
+                "parents": [head],
+            },
+        )
+        return _created_sha(commit, "commit")
 
     @contextmanager
     def _reading(self, repository: str) -> Generator[httpx.Client]:
@@ -345,9 +478,28 @@ class GitHubSitePublisher:
             raise PublicationError(
                 f"GitHub could not open a pull request ({opened.status_code})."
             )
+        url = self._open_pull_request(session, repository, owner, branch, base)
+        if url is not None:
+            return url
+        raise PublicationError(
+            f"GitHub has no open pull request for {branch}."
+        )
+
+    def _open_pull_request(
+        self,
+        session: httpx.Client,
+        repository: str,
+        owner: str,
+        branch: str,
+        base: str,
+    ) -> str | None:
         listed = session.get(
             f"/repos/{repository}/pulls",
-            params={"head": f"{owner}:{branch}", "state": "open"},
+            params={
+                "head": f"{owner}:{branch}",
+                "state": "open",
+                "base": base,
+            },
         )
         if listed.status_code != 200:
             raise PublicationError(
@@ -361,9 +513,17 @@ class GitHubSitePublisher:
                 url = cast(dict[str, object], pull).get("html_url")
                 if isinstance(url, str) and url:
                     return url
+        return None
+
+
+def _created_sha(response: httpx.Response, what: str) -> str:
+    response.raise_for_status()
+    sha = _json_object(response, what=what).get("sha")
+    if not isinstance(sha, str) or not sha:
         raise PublicationError(
-            f"GitHub has no open pull request for {branch}."
+            f"GitHub returned no {what} SHA for registration."
         )
+    return sha
 
 
 def _json_object(response: httpx.Response, *, what: str) -> dict[str, object]:

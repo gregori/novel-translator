@@ -3,6 +3,9 @@
 {% block content %}
 <h1>{{ title }}</h1>
 <p class="subtitle">{{ total }} chapters · {{ novel }} · <a href="/novels/{{ novel }}/metrics">Editorial metrics</a> · <a href="/novels/{{ novel }}/settings">Settings</a></p>
+{% if site_registration %}
+<p><a href="/novels/{{ novel }}/site-title">Site registration</a></p>
+{% endif %}
 {% if kakuyomu %}
 <div class="toolbar">
   <a class="btn" href="/novels/{{ novel }}/episodes">Batch from Kakuyomu</a>
